@@ -35689,17 +35689,7 @@ plugin_zip_routes.register(app, plugin_zip_routes.PluginZipDeps(
 ))
 
 
-# Invitation to star AI Việt Côn on GitHub (0.324.0, owner request 2026-10-25), see server/star_nudge.py.
-# Registered LAST so route_table.json only grows at the end.
-import routes.star_nudge as star_nudge_routes   # noqa: E402
-
-star_nudge_routes.register(app, star_nudge_routes.StarNudgeDeps(
-    read_settings=cfgmod.read_settings,
-    update_settings=cfgmod.update_settings,
-    read_sql=lambda sql, params=(): get_store()._read(sql, params),
-    state_dir=Path(cfgmod.STATE_DIR),
-    version=_app_version,
-))
+# AI Viet Con: tinh nang "tang sao GitHub" (star_nudge) da go bo theo yeu cau chu may (30/11/2026).
 
 
 # Usage page, hourly view (0.329.0): last 24 hours, the 5-hour window over time, busy hours of the

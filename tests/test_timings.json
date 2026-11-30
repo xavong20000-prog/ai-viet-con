@@ -715,7 +715,6 @@
   "test_skill_subtree_ship.py": 0.1,
   "test_skill_usage.py": 2.5,
   "test_slack_whatsapp.py": 1.5,
-  "test_star_nudge.py": 0.4,
   "test_stdio_big_line.py": 0.2,
   "test_steer_0206.py": 0.6,
   "test_steer_kenh_0213.py": 0.6,

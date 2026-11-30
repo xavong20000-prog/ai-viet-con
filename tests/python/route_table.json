@@ -8631,34 +8631,6 @@
  },
  {
   "order": 866,
-  "type": "_IncludedRouter",
-  "path": null,
-  "name": null,
-  "methods": [],
-  "trong": null
- },
- {
-  "order": 867,
-  "type": "APIRoute",
-  "path": "/star-nudge/check",
-  "name": "star_check",
-  "methods": [
-   "POST"
-  ],
-  "trong": 866
- },
- {
-  "order": 868,
-  "type": "APIRoute",
-  "path": "/star-nudge/action",
-  "name": "star_action",
-  "methods": [
-   "POST"
-  ],
-  "trong": 866
- },
- {
-  "order": 869,
   "type": "APIRoute",
   "path": "/usage/theo-gio",
   "name": "usage_theo_gio",
@@ -8668,7 +8640,7 @@
   "trong": null
  },
  {
-  "order": 870,
+  "order": 867,
   "type": "APIRoute",
   "path": "/plan-limits",
   "name": "plan_limits_get",
@@ -8678,7 +8650,7 @@
   "trong": null
  },
  {
-  "order": 871,
+  "order": 868,
   "type": "APIRoute",
   "path": "/batch",
   "name": "batch_reads",
