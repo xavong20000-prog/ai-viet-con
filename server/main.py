@@ -303,6 +303,9 @@ _REGISTRY_SHADOW_TASKS = set()
 # middleware gắn sau bọc response thành stream, đứng ngoài chúng thì không còn thấy câu trả lời nào là một cục.
 import nen_phan_hoi
 import bot_shield
+import staff_accounts
+import staff_access
+import session_owners
 app.add_middleware(nen_phan_hoi.NenPhanHoi)
 # CORS KHÔNG dùng '*' nữa: dashboard cùng-origin (không cần CORS). Chống trang web độc ĐỌC API qua trình duyệt;
 # phần chống GHI/CSRF ở _csrf_guard bên dưới.
@@ -461,6 +464,13 @@ async def _auth_guard(request: Request, call_next):
                                      "setup_required": not cfgmod.auth_enabled()},
                                     status_code=401)
         elif not public:
+            # Staff accounts (staff_accounts.py): a staff session reaches only what staff_access allows, and only its
+            # own chats. A session of an account the owner deleted or disabled ends here.
+            _staff = cfgmod.session_staff(request.cookies.get("javis_session", ""))
+            if _staff:
+                refused = _staff_refusal(request, path, _staff)
+                if refused is not None:
+                    return refused
             try:
                 # "last active" in the device list of Account > Security
                 cfgmod.touch_session(request.cookies.get("javis_session", ""), security_log.client_ip(request))
@@ -475,6 +485,39 @@ async def _auth_guard(request: Request, call_next):
     if renewed and cfgmod.valid_session(renewed):
         _session_cookie(resp, renewed, request)
     return resp
+
+
+def request_staff(request) -> str:
+    """The staff username behind this request, or "" for the owner (admin), an API token and a machine without login.
+
+    Read from the session cookie each time (not request.state) so it also works for websockets and routes that run
+    outside the auth middleware."""
+    try:
+        if not cfgmod.gate_active():
+            return ""
+        tok = request.cookies.get("javis_session", "")
+    except Exception:  # noqa: BLE001
+        return ""
+    if not tok or not cfgmod.valid_session(tok):
+        return ""
+    return cfgmod.session_staff(tok)
+
+
+def _staff_refusal(request, path: str, staff: str):
+    """None when this staff session may make the request, else the 401/403 answer to send instead."""
+    if not staff_accounts.is_active(staff):
+        cfgmod.drop_session(request.cookies.get("javis_session", ""))
+        return JSONResponse({"error": "unauthorized", "auth_required": True, "staff_disabled": True}, status_code=401)
+    why = staff_access.decide(path, request.method)
+    if why is None:
+        sid = staff_access.chat_id_in_path(path)
+        if sid and not session_owners.can_use(sid, staff, exists=bool(get_store().get_session(sid))):
+            why = "not_your_chat"
+    if why is None:
+        return None
+    return JSONResponse({"ok": False, "staff_forbidden": True, "reason": why, "error": localefmt.chu(
+        "Tài khoản nhân viên không được dùng chức năng này. Nhờ quản trị viên nếu cần.",
+        "Staff accounts cannot use this feature. Ask the admin if you need it.")}, status_code=403)
 
 
 def _bearer(request) -> str:
@@ -1885,7 +1928,23 @@ async def auth_status(request: Request):
             # install.sh có thể ghi JAVIS_SETUP_2FA=1 vào .env khi người cài chọn bật 2FA.
             # Đây chỉ là LỜI NHẮC cho giao diện mở sẵn màn bật, không phải một cơ chế bảo mật.
             "totp_suggested": (_env_bat("JAVIS_SETUP_2FA") and not cfgmod.totp_enabled(cfg)),
-            "username": (cfg.get("auth", {}).get("username", "") if authed else "")}
+            **_auth_identity(request, cfg, authed)}
+
+
+def _auth_identity(request, cfg, authed: bool) -> dict:
+    """Who is signed in, for the dashboard: `role` "admin" or "staff", the name, and the pages a staff member sees."""
+    if not authed:
+        return {"username": "", "role": ""}
+    staff = cfgmod.session_staff(request.cookies.get("javis_session", "")) if has_session_cookie(request) else ""
+    if staff:
+        acc = staff_accounts.get(staff) or {}
+        return {"username": acc.get("username", staff), "display_name": acc.get("display_name", staff),
+                "role": "staff", "staff_pages": list(staff_access.STAFF_PAGES)}
+    return {"username": cfg.get("auth", {}).get("username", ""), "role": "admin"}
+
+
+def has_session_cookie(request) -> bool:
+    return cfgmod.valid_session(request.cookies.get("javis_session", ""))
 
 
 @app.post("/auth/setup")
@@ -1972,6 +2031,20 @@ async def auth_login(request: Request, username: str = Form(...), password: str 
         cfg = cfgmod.read_settings()
     if not cfgmod.auth_enabled(cfg):
         return {"ok": True, "note": localefmt.chu("auth chưa bật", "auth is not enabled")}
+    # A staff account (staff_accounts.py). Never the owner's name: create() refuses it, so one name is one account.
+    # Staff accounts have no 2FA; what they may reach is limited instead (staff_access.py).
+    if not cfgmod.username_matches(username, cfg):
+        acc = staff_accounts.verify(username, password)
+        if acc:
+            _LOGIN_FAILS.pop(ip, None)
+            keep = str(remember or "").strip().lower() not in ("0", "false", "no", "off")
+            ip_s, ua_s = security_log.request_meta(request)
+            tok = cfgmod.new_session(ip_s, ua_s, remember=keep, staff=acc["username"])
+            try:
+                security_log.record("login_ok", ip=ip_s, ua=ua_s, user=acc["username"], detail="staff password")
+            except Exception as e:  # noqa: BLE001
+                print(f"[security_log] staff login: {type(e).__name__}: {e}", file=sys.stderr)
+            return _session_cookie(JSONResponse({"ok": True, "role": "staff"}), tok, request, remember=keep)
     if not cfgmod.username_matches(username, cfg) or not cfgmod.verify_password(password, cfg):
         _sec(request, "login_fail", user=username,
              detail="unknown username" if not cfgmod.username_matches(username, cfg) else "wrong password")
@@ -2263,6 +2336,135 @@ async def auth_logout(request: Request):
     resp = JSONResponse({"ok": True})
     resp.delete_cookie("javis_session", path="/")
     return resp
+
+
+# ---- Staff accounts (staff_accounts.py): the owner manages them on the Account page ----
+# Browser session of the OWNER only: an API token or a staff session must never create or change accounts.
+def _owner_session_only(request: Request):
+    if (loi := _doi_phien_that(request)) is not None:
+        return loi
+    if not cfgmod.auth_enabled():
+        return JSONResponse({"ok": False, "error": localefmt.chu(
+            "Đặt mật khẩu cho tài khoản quản trị trước, rồi mới tạo tài khoản nhân viên.",
+            "Set a password for the admin account first, then create staff accounts.")}, status_code=400)
+    if request_staff(request):
+        return JSONResponse({"ok": False, "staff_forbidden": True, "error": localefmt.chu(
+            "Chỉ quản trị viên mới quản lý tài khoản nhân viên.", "Only the admin manages staff accounts.")},
+                            status_code=403)
+    return None
+
+
+def _staff_error(e: "staff_accounts.StaffError", status: int = 400):
+    return JSONResponse({"ok": False, "code": e.code, "error": localefmt.chu(e.message_vi, e.message_en)},
+                        status_code=404 if e.code == "not_found" else status)
+
+
+@app.get("/staff")
+async def staff_list(request: Request):
+    """Staff accounts (no password hashes), each with how many chats it has and how many devices are signed in."""
+    if (loi := _owner_session_only(request)) is not None:
+        return loi
+    signed_in = {}
+    for tok in list(cfgmod.SESSIONS):
+        who = cfgmod.session_staff(tok).casefold()
+        if who and cfgmod.valid_session(tok):
+            signed_in[who] = signed_in.get(who, 0) + 1
+    out = []
+    for acc in staff_accounts.list_accounts():
+        out.append({**acc, "chats": len(session_owners.chats_of(acc["username"])),
+                    "devices": signed_in.get(acc["username"].casefold(), 0)})
+    return {"ok": True, "accounts": out, "min_password": staff_accounts.MIN_PASSWORD}
+
+
+@app.post("/staff/create")
+async def staff_create(request: Request, username: str = Form(""), password: str = Form(""),
+                       display_name: str = Form("")):
+    if (loi := _owner_session_only(request)) is not None:
+        return loi
+    try:
+        acc = staff_accounts.create(username, password, display_name)
+    except staff_accounts.StaffError as e:
+        return _staff_error(e)
+    _sec(request, "staff_created", user=acc["username"])
+    return {"ok": True, "account": acc}
+
+
+@app.post("/staff/password")
+async def staff_set_password(request: Request, username: str = Form(""), password: str = Form("")):
+    """The owner sets a new password for a staff member (forgotten password). Their devices are signed out."""
+    if (loi := _owner_session_only(request)) is not None:
+        return loi
+    try:
+        acc = staff_accounts.set_password(username, password)
+    except staff_accounts.StaffError as e:
+        return _staff_error(e)
+    cfgmod.drop_staff_sessions(acc["username"])
+    _sec(request, "staff_password_set", user=acc["username"])
+    return {"ok": True, "account": acc}
+
+
+@app.post("/staff/update")
+async def staff_update(request: Request, username: str = Form(""), display_name: str = Form(None),
+                       disabled: str = Form(None)):
+    """Rename (display name) or lock/unlock an account. Locking signs its devices out at once."""
+    if (loi := _owner_session_only(request)) is not None:
+        return loi
+    try:
+        acc = staff_accounts.get(username)
+        if not acc:
+            raise staff_accounts.StaffError("not_found", "Không có tài khoản nhân viên này.", "No such staff account.")
+        if display_name is not None:
+            acc = staff_accounts.rename(username, display_name)
+        if disabled is not None:
+            off = str(disabled).strip().lower() in ("1", "true", "yes", "on")
+            acc = staff_accounts.set_disabled(username, off)
+            if off:
+                cfgmod.drop_staff_sessions(acc["username"])
+    except staff_accounts.StaffError as e:
+        return _staff_error(e)
+    _sec(request, "staff_updated", user=acc["username"], detail="disabled" if acc["disabled"] else "")
+    return {"ok": True, "account": acc}
+
+
+@app.post("/staff/delete")
+async def staff_delete(request: Request, username: str = Form("")):
+    """Delete an account. Its devices are signed out and its chats go back to the owner (nothing is deleted)."""
+    if (loi := _owner_session_only(request)) is not None:
+        return loi
+    acc = staff_accounts.get(username)
+    if not acc or not staff_accounts.delete(acc["username"]):
+        return JSONResponse({"ok": False, "code": "not_found", "error": localefmt.chu(
+            "Không có tài khoản nhân viên này.", "No such staff account.")}, status_code=404)
+    cfgmod.drop_staff_sessions(acc["username"])
+    moved = session_owners.drop_staff(acc["username"])
+    _sec(request, "staff_deleted", user=acc["username"], detail=f"chats back to admin={moved}")
+    return {"ok": True, "chats_returned": moved}
+
+
+@app.post("/auth/staff-password")
+async def auth_staff_password(request: Request, current_password: str = Form(""), password: str = Form("")):
+    """A staff member changes their OWN password. Needs the current one, like /auth/password for the owner."""
+    if (loi := _doi_phien_that(request)) is not None:
+        return loi
+    staff = request_staff(request)
+    if not staff:
+        return JSONResponse({"ok": False, "error": localefmt.chu(
+            "Đây là đường đổi mật khẩu của nhân viên.", "This is the staff password change.")}, status_code=400)
+    if not staff_accounts.verify(staff, current_password):
+        await asyncio.sleep(0.5)   # same slowdown as /auth/login
+        return JSONResponse({"ok": False, "error": localefmt.chu("Sai mật khẩu hiện tại.", "Wrong current password.")},
+                            status_code=401)
+    try:
+        acc = staff_accounts.set_password(staff, password)
+    except staff_accounts.StaffError as e:
+        return _staff_error(e)
+    # Other devices of this person are signed out; this one gets a fresh session.
+    keep = cfgmod.session_remembered(request.cookies.get("javis_session", ""))
+    cfgmod.drop_staff_sessions(acc["username"])
+    _sec(request, "password_changed", user=acc["username"], detail="staff")
+    return _session_cookie(JSONResponse({"ok": True}),
+                           cfgmod.new_session(*security_log.request_meta(request), remember=keep,
+                                              staff=acc["username"]), request, remember=keep)
 
 
 # One list for every local-request check (bot_shield.BotShield exempts local tools the same way).
@@ -20227,6 +20429,9 @@ async def voice_live_ws(ws: WebSocket, session_id: str = Query(""), brain: str =
     if cfgmod.gate_active() and not cfgmod.valid_session(ws.cookies.get("javis_session", "")):
         await ws.close(code=1008)
         return
+    if request_staff(ws):   # live voice posts into chats without the per-chat check: not for staff (staff_access.py)
+        await ws.close(code=1008)
+        return
     await ws.accept()
     # False once the call has ended (hang-up, silence, a dropped line). From then on nothing is sent on the socket:
     # a handoff still running finishes on its own and posts its answer to the chat (issue 1315, `_voice_after_call`).
@@ -20987,11 +21192,21 @@ async def websocket_endpoint(ws: WebSocket):
     if cfgmod.gate_active() and not cfgmod.valid_session(ws.cookies.get("javis_session", "")):
         await ws.close(code=1008)
         return
+    staff = request_staff(ws)
+    if staff and not staff_accounts.is_active(staff):
+        cfgmod.drop_session(ws.cookies.get("javis_session", ""))
+        await ws.close(code=1008)
+        return
     await ws.accept()
-    await _chat_socket(ws)
+    await _chat_socket(ws, staff=staff)
 
 
-async def _chat_socket(ws):
+def _staff_may_use_chat(staff: str, sid: str, store) -> bool:
+    """A staff socket may act on this chat (its own, or a new id that becomes its own). See session_owners.can_use."""
+    return session_owners.can_use(sid, staff, exists=bool(store.get_session(sid)))
+
+
+async def _chat_socket(ws, staff: str = ""):
     """Vòng nhận tin của khung chat, tách khỏi `websocket_endpoint` (0.440.0) chỉ để server
     tự gọi được nó: AI Việt Côn Gate (`chat_bridge`) đưa tin của ChatGPT/Claude vào hội thoại bằng
     một kết nối ẢO đi đúng con đường này, nên lượt đó chạy y hệt khi chủ gõ tay (chữ chạy trên
@@ -21021,14 +21236,17 @@ async def _chat_socket(ws):
         # reconnects and resyncs from `hello` instead of hanging on a half-dead connection.
         asyncio.ensure_future(_real_ws.close(code=1011))
 
-    _CHAT_RUNTIME.add_client(client_id, send_client, _drop_client)
+    # Staff page: only its own chats' events reach it (session_owners). Read-only check, never claims a chat.
+    _can_see = (lambda _s: session_owners.is_owner(_s, staff)) if staff else None
+    _CHAT_RUNTIME.add_client(client_id, send_client, _drop_client, can_see=_can_see)
     await send_client({
         "type": "hello",
         "stop_tag": conn_tag,
         "capabilities": ["adaptive_voice_v1"],
-        "running": _CHAT_RUNTIME.snapshot(),
+        "running": _CHAT_RUNTIME.snapshot_for(_can_see),
         # Lượt đang chờ gói thuê bao mở lại hạn mức, để F5 xong thẻ "tự chạy lại" còn dựng được.
-        "resumes": limit_resume.REGISTRY.snapshot(),
+        "resumes": [r for r in limit_resume.REGISTRY.snapshot()
+                    if _can_see is None or not isinstance(r, dict) or _can_see(str(r.get("session_id") or ""))],
     })
 
     async def send_raw(obj):
@@ -22591,6 +22809,7 @@ async def _chat_socket(ws):
                         (await asyncio.to_thread(store.get_session, conv_sid) or {}).get("channel")):
                     _hits = await asyncio.to_thread(chat_recall.recall, store, user_text,
                                                     brain=_brain_keys(brain), current_sid=conv_sid)
+                    _hits = recall_for_chat_owner(_hits, conv_sid)
                     if _hits:
                         user_message = chat_recall.block(_hits) + user_message
             except Exception as _e:  # noqa: BLE001 - recall is a bonus, never a reason to fail a turn
@@ -23287,6 +23506,24 @@ async def _chat_socket(ws):
                 action = payload.get("action")
                 if action == "reset":
                     continue                        # client tự quản phiên; reset KHÔNG còn giết lượt nào
+                if staff and action not in ("ping", "ui_result"):
+                    # Staff accounts: every other action names a chat, and it must be theirs (or a new one, which
+                    # becomes theirs). A message with no chat id starts a new chat, so give it an id they own.
+                    _ssid = str(payload.get("session_id") or "").strip()
+                    if not _ssid and payload.get("message"):
+                        _ssid = uuid.uuid4().hex
+                        payload["session_id"] = _ssid
+                    if not _ssid or not _staff_may_use_chat(staff, _ssid, store):
+                        _cm = str(payload.get("client_msg_id") or "").strip()[:64]
+                        if _cm and _ssid:
+                            await send_client({"type": "chat_ack", "session_id": _ssid, "client_msg_id": _cm,
+                                               "dup": False, "rejected": True})
+                        if _ssid and payload.get("message"):
+                            await send_client({"type": "error", "session_id": _ssid, "content": localefmt.chu(
+                                "Đây không phải cuộc trò chuyện của bạn. Hãy mở một cuộc trò chuyện mới.",
+                                "This is not your chat. Start a new chat.")})
+                            await send_client({"type": "turn_done", "session_id": _ssid})
+                        continue
                 if action == "typing":
                     # 0.382.0: the owner started typing. Reopen this conversation's engine process if it was closed for
                     # being idle, so the message lands on a warm one (warm_pool.prewarm; bounded by the same budget).
@@ -23775,6 +24012,9 @@ async def terminal_ws(ws: WebSocket, session: str = Query(""), brain: str = Quer
     if cfgmod.gate_active() and not cfgmod.valid_session(ws.cookies.get("javis_session", "")):
         await ws.close(code=1008)
         return
+    if request_staff(ws):   # staff accounts never get a shell (staff_access.py)
+        await ws.close(code=1008)
+        return
     await ws.accept()
 
     async def bao_loi(msg: str):
@@ -23874,7 +24114,7 @@ async def terminal_ws(ws: WebSocket, session: str = Query(""), brain: str = Quer
 # nên hễ loop bận (một lượt chat đang chạy, hub đang dò MCP) là trang Cộng sự bấm đổi trợ lý
 # mà màn hình đứng yên - chủ repo gặp đúng cảnh này 23/09. Kho phiên đã có khoá riêng.
 @app.get("/sessions")
-def sessions_list(brain: str = Query(None), limit: int = Query(50),
+def sessions_list(request: Request, brain: str = Query(None), limit: int = Query(50),
                         project: str = Query(""), channel: str = Query(""), bots: int = Query(0),
                         archived: int = Query(0), unread_first: int = Query(0)):
     """project: bỏ trống = mọi hội thoại; "none" = cuộc chưa xếp nhóm; còn lại = id project.
@@ -23889,6 +24129,19 @@ def sessions_list(brain: str = Query(None), limit: int = Query(50),
     keys = _brain_keys(brain)
     also = _agent_history_channels(brain, channel) if bots else []
     store = get_store()
+    staff = request_staff(request)
+    if staff:
+        # A staff member's own chats only (session_owners). Ask the store for more rows than shown, since the owner's
+        # chats are taken out after the query, then cut to `limit`.
+        mine = session_owners.chats_of(staff)
+        rows = store.list_sessions(limit=max(int(limit or 50), 1) * 20 + 200, brain=keys, project=project or None,
+                                   channel=channel or None, also_channels=also, archived_only=bool(archived),
+                                   unread_first=bool(unread_first))
+        rows = session_owners.filter_rows(rows, staff, owned=mine)[:max(int(limit or 50), 1)]
+        archived_rows = store.list_sessions(limit=5000, brain=keys, project=project or None, channel=channel or None,
+                                            also_channels=also, archived_only=True)
+        return {"sessions": rows,
+                "archived_count": len(session_owners.filter_rows(archived_rows, staff, owned=mine))}
     return {"sessions": store.list_sessions(limit=limit, brain=keys, project=project or None, channel=channel or None,
                                             also_channels=also, archived_only=bool(archived),
                                             unread_first=bool(unread_first)),
@@ -23946,7 +24199,15 @@ _KENH_CONG_SU_RE = re.compile(r"^(agent|workflow|coding):([^\s/\\:]+)$")
 
 
 @app.post("/sessions/new")
-def sessions_new(brain: str = Form("brain"), channel: str = Form("web")):
+def sessions_new(request: Request, brain: str = Form("brain"), channel: str = Form("web")):
+    out = _sessions_new(brain, channel)
+    staff = request_staff(request)
+    if staff and isinstance(out, dict) and out.get("id"):
+        session_owners.claim(out["id"], staff)   # a new chat id: nobody owns it yet, so it becomes theirs
+    return out
+
+
+def _sessions_new(brain: str, channel: str):
     """Mở một phiên TRỐNG với kênh định trước. Trang Cộng sự gọi trước tin đầu tiên: kho phiên
     phải biết phiên này là chat với trợ lý/quy trình nào thì lượt đầu mới đi đúng đường.
     Phiên chat thường vẫn mint id ở client như cũ; route này chỉ cho kênh cộng sự và coding."""
@@ -23987,16 +24248,40 @@ def sessions_new(brain: str = Form("brain"), channel: str = Form("web")):
 
 
 @app.get("/sessions/search")
-def sessions_search(q: str = Query(...), brain: str = Query(None), limit: int = Query(30),
+def sessions_search(request: Request, q: str = Query(...), brain: str = Query(None), limit: int = Query(30),
                     channel: str = Query(""), bots: int = Query(0)):
     """Performance (2026-11-05): a plain `def`, so FastAPI runs the full-text search in its thread pool; as `async def`
     it ran on the event loop and every request waited for it.
 
     channel: bỏ trống = tìm mọi kênh (thanh tìm trang Trò chuyện); có giá trị = chỉ kênh đó
-    (ô tìm ở cột lịch sử của một trợ lý / quy trình trên trang Cộng sự)."""
-    return {"results": get_store().search(q, limit=limit, brain=_brain_keys(brain),
-                                          channel=channel or None,
-                                          also_channels=_agent_history_channels(brain, channel) if bots else [])}
+    (ô tìm ở cột lịch sử của một trợ lý / quy trình trên trang Cộng sự).
+
+    A staff member finds only their own chats (session_owners)."""
+    staff = request_staff(request)
+    want = max(int(limit or 30), 1)
+    results = get_store().search(q, limit=(want * 20 + 200) if staff else limit, brain=_brain_keys(brain),
+                                 channel=channel or None,
+                                 also_channels=_agent_history_channels(brain, channel) if bots else [])
+    if staff:
+        results = _staff_rows(results, staff)[:want]
+    return {"results": results}
+
+
+def recall_for_chat_owner(hits, conv_sid: str) -> list:
+    """Staff accounts: recall (chat_recall.py) quotes other chats into a turn, so a staff member's chat may only quote
+    that person's own chats, never the admin's or a colleague's. The admin's chats keep recalling everything."""
+    who = session_owners.owner_of(conv_sid).casefold()
+    if not who:
+        return list(hits or [])
+    return [h for h in (hits or []) if isinstance(h, dict)
+            and session_owners.owner_of(h.get("session_id")).casefold() == who]
+
+
+def _staff_rows(rows, staff: str) -> list:
+    """Rows of a chat list or search that belong to this staff member. A row names its chat as `id` or `session_id`."""
+    mine = session_owners.chats_of(staff)
+    return [r for r in (rows or []) if isinstance(r, dict)
+            and str(r.get("session_id") or r.get("id") or "") in mine]
 
 
 def _unread_skip(skip: str) -> list:
@@ -24006,12 +24291,19 @@ def _unread_skip(skip: str) -> list:
 
 
 @app.get("/sessions/unread-summary")
-def sessions_unread_summary(brain: str = Query(None), skip: str = Query("")):
+def sessions_unread_summary(request: Request, brain: str = Query(None), skip: str = Query("")):
     """How many chats have a reply the owner has not read, per rail entry (owner, 2026-11-19: "answers of partners,
     chats and teams need no notification, a red dot on the menu is enough"). `chat`: chats of the Chat page;
     `workspace`: chats with a partner or a workflow (Partners page). Teams count on their own (`GET /teams/unread`).
-    `skip`: chats still running or open on screen, not counted (_unread_skip)."""
-    return {"ok": True, **get_store().unread_summary(_brain_keys(brain), skip=_unread_skip(skip))}
+    `skip`: chats still running or open on screen, not counted (_unread_skip).
+
+    A staff session gets zero counts: the totals cover the owner's chats too, and a red dot for a chat they cannot
+    open would only confuse."""
+    summary = get_store().unread_summary(_brain_keys(brain), skip=_unread_skip(skip))
+    if request_staff(request):
+        summary = {k: (0 if isinstance(v, (int, float)) and not isinstance(v, bool) else v)
+                   for k, v in (summary or {}).items()}
+    return {"ok": True, **summary}
 
 
 @app.get("/sessions/{session_id}")

@@ -112,3 +112,8 @@ desktop.ini
 # Desktop installers (packaging/) are built on Windows/macOS runners, never inside the image.
 packaging/
 dist/
+# Staff accounts (staff_accounts.py, session_owners.py): password hashes and who owns which chat.
+server/.staff_accounts.json
+server/.staff_accounts.json.tmp
+server/session_owners.json
+server/session_owners.json.tmp
