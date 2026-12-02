@@ -7773,5 +7773,19 @@
   "sec.d_wrong_pw": "wrong password",
   "sec.d_pw": "with password",
   "sec.d_pw_2fa": "password + 2FA",
-  "sec.d_setup": "first setup"
+  "sec.d_setup": "first setup",
+  "ui.vault_title": "VAULT",
+  "ui.stat_agents": "AGENTS",
+  "ui.stat_skills": "SKILLS",
+  "ui.stat_workflows": "WORKFLOWS",
+  "settings.vc_el_key_lbl": "ElevenLabs API key",
+  "setm.or_key_lbl": "OpenRouter API key",
+  "setm.or_model_lbl": "OpenRouter model",
+  "setm.tg_token_lbl": "Bot token",
+  "cs.ac_ws_head": "Workspace",
+  "settings.st_engine": "Engine",
+  "settings.st_model": "Model",
+  "settings.st_workspace": "Workspace",
+  "usage.provider": "Provider",
+  "dv.file_col": "File"
 }

@@ -872,7 +872,7 @@
         + (r.enabled ? window.t("usage.loop.btn_tat") : window.t("usage.loop.btn_bat")) + "</button></td></tr>";
     }).join("");
     return '<div class="tk-sec">' + window.t("usage.sec.viec_nen") + "</div>"
-      + '<table class="tk-tbl"><thead><tr><th>Loop</th>'
+      + '<table class="tk-tbl"><thead><tr><th>' + esc(window.t("bgs.kind.loop")) + '</th>'
       + '<th style="text-align:right">' + window.t("usage.th.trang_thai") + "</th><th></th></tr></thead><tbody>"
       + tr + "</tbody></table>";
   }
@@ -986,7 +986,7 @@
       + barList(s.by_source, SRC_LABEL(), function () { return "var(--accent)"; })
       + '<div class="tk-sec">' + window.t("usage.sec.hoat_dong") + "</div>"
       + barList(s.by_activity, ACT_LABEL(), function () { return "var(--link-ink)"; }) + "</div>"
-      + "<div><div class=\"tk-sec\">Provider</div>" + barList(s.by_provider, PROV_LABEL, function (kk) { return PROV_COLOR[kk] || "var(--accent)"; }) + "</div>"
+      + "<div><div class=\"tk-sec\">" + esc(window.t("usage.provider")) + "</div>" + barList(s.by_provider, PROV_LABEL, function (kk) { return PROV_COLOR[kk] || "var(--accent)"; }) + "</div>"
       + "</div>";
 
     var tables = '<div class="tk-grid" style="margin-top:6px">'

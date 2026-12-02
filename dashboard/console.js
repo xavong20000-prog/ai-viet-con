@@ -7670,7 +7670,7 @@
       </div>
       <div id="acPanelAccount" role="tabpanel" ${acTab === "account" ? "" : "hidden"}>
       <div class="cview-section">
-        <h3>Workspace</h3>
+        <h3>${esc(t("cs.ac_ws_head"))}</h3>
         <div class="gcard" style="max-width:560px">
           <label class="js-lbl">${esc(window.t("cs.ac_ws_name"))}</label>
           <input class="js-input" id="acWs" value="${esc(s.workspace_name || "AI Việt Côn")}">
@@ -8124,7 +8124,7 @@
           <div class="tk-new-hd">${OK_ICON} ${esc(window.t("cs.ac_tk_new_hd"))}</div>
           <code class="tk-code" id="tkRaw">${esc(r.token || "")}</code>
           <div class="js-actions">
-            <button class="gcard-btn" id="tkCopy">Copy</button>
+            <button class="gcard-btn" id="tkCopy">${esc(window.t("common.copy"))}</button>
             <button class="gcard-btn ghost" id="tkHide">${esc(window.t("cs.ac_tk_hide"))}</button>
           </div>
           <div class="gcard-meta">${esc(window.t("cs.ac_tk_paste"))} <code>javis login ${esc(location.origin)} --token &lt;token&gt;</code></div>
@@ -9163,9 +9163,9 @@
         <summary><span><b>${esc(t("settings.grp_system"))}</b><small>${esc(t("settings.grp_system_sub"))}</small></span><span class="settings-caret">${ic("chevron-down")}</span></summary>
         <div class="settings-group-body">
           <div class="settings-status-grid">
-            <div><span>Engine</span><b>${esc(engine)}</b></div>
-            <div><span>Model</span><b>${esc(currentModel)}</b></div>
-            <div><span>Workspace</span><b>${esc(s.workspace_name || "AI Việt Côn")}</b></div>
+            <div><span>${esc(t("settings.st_engine"))}</span><b>${esc(engine)}</b></div>
+            <div><span>${esc(t("settings.st_model"))}</span><b>${esc(currentModel)}</b></div>
+            <div><span>${esc(t("settings.st_workspace"))}</span><b>${esc(s.workspace_name || "AI Việt Côn")}</b></div>
             <div><span>Telegram</span><b>${esc(telegram.enabled ? t("settings.on") : t("settings.off"))}</b></div>
           </div>
           <div class="settings-links">

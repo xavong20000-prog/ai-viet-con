@@ -120,8 +120,9 @@ check("danh sách đã cài có nút đặt làm model chính",
   && !!VI["ol.use_main"] && !!EN["ol.use_main"]);
 check("model embedding không có nút đó (không chat được)", /\/embed\/i\.test/.test(OL));
 check("và đánh dấu model nào đang là chính", /ol\.is_main/.test(OL) && /laChinh\(/.test(OL));
-check("tab gọi là Local Model, không còn 'máy nhà' / 'chạy trên máy'",
-  VI["models.tab_local"] === "Local Model" && EN["models.tab_local"] === "Local Model");
+// AI Viet Con: the Vietnamese tab name is Vietnamese ("Mô hình trên máy"); English stays "Local Model".
+check("tab gọi là Mô hình trên máy (tiếng Anh: Local Model), không còn 'máy nhà' / 'chạy trên máy'",
+  VI["models.tab_local"] === "Mô hình trên máy" && EN["models.tab_local"] === "Local Model");
 // VPS phổ thông không GPU, ít RAM. Không nói trước là để người ta tải 5GB rồi mới thất vọng.
 check("nói thẳng VPS chạy model local sẽ chậm",
   /chậm/.test(VI["ol.dk_cham"] || "") && /GPU/.test(VI["ol.dk_cham"] || ""));

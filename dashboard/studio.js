@@ -789,7 +789,7 @@
       </div>
       ${a && a.slug && JI ? JI.body(`<div class="dim ag-assets-hint">${esc(t("studio.assets_hint"))}</div>`) : ""}
       <label>${esc(t("studio.sys_prompt"))}</label><textarea id="agPrompt" rows="4">${esc(a ? (a.prompt || "") : "")}</textarea>
-      <label>Skills</label>
+      <label>${esc(window.t("page.skills.label"))}</label>
       ${skills.length ? `<div class="sp-box">
         <div class="sp-bar"><input id="spSearch" placeholder="${esc(t("studio.sp_search_ph"))}">
           <span class="sp-count" id="spCount"></span>
