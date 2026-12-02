@@ -7825,5 +7825,12 @@
   "menuhide.pages": "Pages on the side menu",
   "menuhide.channels": "Chat channels (Telegram, Zalo, Discord, Slack...)",
   "menuhide.show_all": "Show everything",
-  "menuhide.saved": "Menu saved."
+  "menuhide.saved": "Menu saved.",
+  "staff.access_head": "What staff may use",
+  "staff.access_warn": "Ticked = allowed. With Terminal or Settings open, staff can read other people's data and API keys.",
+  "staff.access_needs_all": "(needs 'see each other's chats')",
+  "staff.access_all_chats": "Let staff see each other's chats",
+  "staff.access_all_chats_hint": "Off by default: each person sees only their own chats.",
+  "staff.access_save": "Save access",
+  "staff.access_saved": "Staff access saved."
 }

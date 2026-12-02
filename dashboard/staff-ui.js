@@ -104,7 +104,41 @@
         '<label class="js-lbl">' + esc(t("staff.password")) + '</label><input class="js-input" data-sf="pw" type="password" autocomplete="new-password" placeholder="' + esc(t("staff.password_ph", { n: minPw })) + '">' +
         '<div class="js-actions"><button type="button" class="gcard-btn" data-st="create">' + esc(t("staff.create")) + "</button></div>" +
         '<div class="gcard-meta" role="status" aria-live="polite">' + status() + "</div>" +
+        '<h4 class="staff-new-head">' + esc(t("staff.access_head")) + "</h4>" +
+        '<div class="gcard-meta">' + esc(t("staff.access_warn")) + "</div>" +
+        '<div data-staff-access class="staff-access"></div>' +
         "</div></div>";
+      loadAccess();
+    }
+
+    // "What staff may use": one checkbox per area (ticked = open), plus "see each other's chats". Default: all open.
+    function loadAccess() {
+      var box = host.querySelector("[data-staff-access]");
+      if (!box) return;
+      fetch("/staff/access", { credentials: "same-origin" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d || !d.ok || !host.isConnected || !box.isConnected) return;
+          box.innerHTML = '<div class="staff-areas">' + d.areas.map(function (a) {
+            return '<label class="staff-area"><input type="checkbox" data-area="' + esc(a.id) + '"' + (a.open ? " checked" : "") + "> " +
+              "<span>" + esc(a.label) + (a.needs_see_all ? ' <i class="staff-dim">' + esc(t("staff.access_needs_all")) + "</i>" : "") + "</span></label>";
+          }).join("") + "</div>" +
+            '<label class="staff-area staff-allchats"><input type="checkbox" data-allchats' + (d.see_all_chats ? " checked" : "") + "> <span><b>" +
+            esc(t("staff.access_all_chats")) + "</b> <i class=\"staff-dim\">" + esc(t("staff.access_all_chats_hint")) + "</i></span></label>" +
+            '<div class="js-actions"><button type="button" class="gcard-btn" data-access-save>' + esc(t("staff.access_save")) + "</button></div>" +
+            '<div class="gcard-meta" data-access-status role="status" aria-live="polite"></div>';
+          box.querySelector("[data-access-save]").onclick = function () {
+            var closed = [].map.call(box.querySelectorAll("input[data-area]"), function (c) { return c.checked ? null : c.getAttribute("data-area"); })
+              .filter(Boolean);
+            var all = box.querySelector("input[data-allchats]").checked;
+            var st = box.querySelector("[data-access-status]");
+            post("/staff/access", { closed: JSON.stringify(closed), see_all_chats: all ? "1" : "0" }).then(function (r) {
+              st.innerHTML = r && r.ok ? icon("circle-check") + " " + esc(t("staff.access_saved"))
+                : icon("triangle-alert") + " " + esc((r && r.error) || t("staff.err"));
+            });
+          };
+        })
+        .catch(function () {});
     }
     function refresh() {
       return fetch("/staff", { credentials: "same-origin" })

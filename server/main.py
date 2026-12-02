@@ -505,23 +505,37 @@ def request_staff(request) -> str:
     return cfgmod.session_staff(tok)
 
 
+def staff_policy() -> "staff_access.Policy":
+    """What the admin allowed staff (Account page > Staff). Default: every area open, chats private."""
+    try:
+        return staff_access.policy_from_settings(cfgmod.read_settings())
+    except Exception:  # noqa: BLE001 - an unreadable setting means the default
+        return staff_access.DEFAULT_POLICY
+
+
+def staff_chats_private() -> bool:
+    """True while each staff member sees only their own chats (the admin did not tick "see each other's chats")."""
+    return not staff_policy().see_all_chats
+
+
 def _staff_refusal(request, path: str, staff: str):
     """None when this staff session may make the request, else the 401/403 answer to send instead."""
     if not staff_accounts.is_active(staff):
         cfgmod.drop_session(request.cookies.get("javis_session", ""))
         return JSONResponse({"error": "unauthorized", "auth_required": True, "staff_disabled": True}, status_code=401)
-    why = staff_access.decide(path, request.method)
+    policy = staff_policy()
+    why = staff_access.decide(path, request.method, policy)
     if why is None and staff_access.personal_path_denied(path, request.query_params.multi_items(), staff):
         why = "not_your_notes"
-    if why is None:
+    if why is None and not policy.see_all_chats:
         sid = staff_access.chat_id_in_path(path)
         if sid and not session_owners.can_use(sid, staff, exists=bool(get_store().get_session(sid))):
             why = "not_your_chat"
     if why is None:
         return None
     return JSONResponse({"ok": False, "staff_forbidden": True, "reason": why, "error": localefmt.chu(
-        "Tài khoản nhân viên không được dùng chức năng này. Nhờ quản trị viên nếu cần.",
-        "Staff accounts cannot use this feature. Ask the admin if you need it.")}, status_code=403)
+        "Quản trị viên chưa mở chức năng này cho nhân viên. Nhờ quản trị viên nếu cần.",
+        "The admin has not opened this feature for staff. Ask the admin if you need it.")}, status_code=403)
 
 
 def _bearer(request) -> str:
@@ -1957,7 +1971,7 @@ def _auth_identity(request, cfg, authed: bool) -> dict:
     if staff:
         acc = staff_accounts.get(staff) or {}
         return {"username": acc.get("username", staff), "display_name": acc.get("display_name", staff),
-                "role": "staff", "staff_pages": list(staff_access.STAFF_PAGES)}
+                "role": "staff", "staff_pages": staff_access.pages_for(staff_policy())}
     return {"username": cfg.get("auth", {}).get("username", ""), "role": "admin"}
 
 
@@ -2457,6 +2471,36 @@ async def staff_delete(request: Request, username: str = Form("")):
     moved = session_owners.drop_staff(acc["username"])
     _sec(request, "staff_deleted", user=acc["username"], detail=f"chats back to admin={moved}")
     return {"ok": True, "chats_returned": moved}
+
+
+@app.get("/staff/access")
+async def staff_access_get(request: Request):
+    """What staff may use: every area with whether it is open, and whether staff see each other's chats."""
+    if (loi := _owner_session_only(request)) is not None:
+        return loi
+    pol = staff_policy()
+    areas = [{"id": a.id, "label": localefmt.chu(a.vi, a.en), "open": a.id not in pol.closed,
+              "needs_see_all": a.shows_all_chats, "write_only": a.write_only} for a in staff_access.AREAS]
+    return {"ok": True, "areas": areas, "see_all_chats": pol.see_all_chats}
+
+
+@app.post("/staff/access")
+async def staff_access_set(request: Request, closed: str = Form("[]"), see_all_chats: str = Form("0")):
+    """Open or close areas for staff. `closed` is a JSON list of area ids; the rest are open (the default is none
+    closed). Takes effect on the staff members' next request."""
+    if (loi := _owner_session_only(request)) is not None:
+        return loi
+    try:
+        ids = staff_access.clean_closed(json.loads(closed or "[]"))
+    except ValueError:
+        return JSONResponse({"ok": False, "error": localefmt.chu("closed không phải JSON", "closed is not JSON")},
+                            status_code=400)
+    see_all = str(see_all_chats or "").strip().lower() in ("1", "true", "yes", "on")
+    cfg = cfgmod.read_settings()
+    cfg["staff_access"] = {"closed": ids, "see_all_chats": see_all}
+    cfgmod.write_settings(cfg)
+    _sec(request, "staff_access_changed", detail=f"closed={','.join(ids) or '-'} see_all_chats={see_all}")
+    return {"ok": True, "closed": ids, "see_all_chats": see_all}
 
 
 @app.post("/auth/staff-password")
@@ -20459,7 +20503,8 @@ async def voice_live_ws(ws: WebSocket, session_id: str = Query(""), brain: str =
     if cfgmod.gate_active() and not cfgmod.valid_session(ws.cookies.get("javis_session", "")):
         await ws.close(code=1008)
         return
-    if request_staff(ws):   # live voice posts into chats without the per-chat check: not for staff (staff_access.py)
+    if request_staff(ws) and not staff_access.websocket_allowed("/ws/voice-live", staff_policy()):
+        # live voice posts into chats without the per-chat check: only when staff may see every chat (staff_access.py)
         await ws.close(code=1008)
         return
     await ws.accept()
@@ -21236,6 +21281,14 @@ def _staff_may_use_chat(staff: str, sid: str, store) -> bool:
     return session_owners.can_use(sid, staff, exists=bool(store.get_session(sid)))
 
 
+def _staff_open_chat(staff: str, sid: str, store) -> bool:
+    """Chats are open to every staff member (the admin ticked it): any chat may be used, and a NEW chat id is still
+    recorded as this person's, so it stays theirs if the admin closes the switch again."""
+    if not session_owners.owner_of(sid) and not store.get_session(sid):
+        session_owners.claim(sid, staff)
+    return True
+
+
 async def _chat_socket(ws, staff: str = ""):
     """Vòng nhận tin của khung chat, tách khỏi `websocket_endpoint` (0.440.0) chỉ để server
     tự gọi được nó: AI Việt Côn Gate (`chat_bridge`) đưa tin của ChatGPT/Claude vào hội thoại bằng
@@ -21267,7 +21320,8 @@ async def _chat_socket(ws, staff: str = ""):
         asyncio.ensure_future(_real_ws.close(code=1011))
 
     # Staff page: only its own chats' events reach it (session_owners). Read-only check, never claims a chat.
-    _can_see = (lambda _s: session_owners.is_owner(_s, staff)) if staff else None
+    # Judged on every event, so the admin's switch takes effect without a reconnect.
+    _can_see = (lambda _s: (not staff_chats_private()) or session_owners.is_owner(_s, staff)) if staff else None
     _CHAT_RUNTIME.add_client(client_id, send_client, _drop_client, can_see=_can_see)
     await send_client({
         "type": "hello",
@@ -23543,7 +23597,8 @@ async def _chat_socket(ws, staff: str = ""):
                     if not _ssid and payload.get("message"):
                         _ssid = uuid.uuid4().hex
                         payload["session_id"] = _ssid
-                    if not _ssid or not _staff_may_use_chat(staff, _ssid, store):
+                    if not _ssid or not (_staff_may_use_chat(staff, _ssid, store) if staff_chats_private()
+                                         else _staff_open_chat(staff, _ssid, store)):
                         _cm = str(payload.get("client_msg_id") or "").strip()[:64]
                         if _cm and _ssid:
                             await send_client({"type": "chat_ack", "session_id": _ssid, "client_msg_id": _cm,
@@ -24042,8 +24097,8 @@ async def terminal_ws(ws: WebSocket, session: str = Query(""), brain: str = Quer
     if cfgmod.gate_active() and not cfgmod.valid_session(ws.cookies.get("javis_session", "")):
         await ws.close(code=1008)
         return
-    if request_staff(ws):   # staff accounts never get a shell (staff_access.py)
-        await ws.close(code=1008)
+    if request_staff(ws) and not staff_access.websocket_allowed("/ws/terminal", staff_policy()):
+        await ws.close(code=1008)   # a shell only when the admin opened the Terminal area for staff (staff_access.py)
         return
     await ws.accept()
 
@@ -24159,7 +24214,7 @@ def sessions_list(request: Request, brain: str = Query(None), limit: int = Query
     keys = _brain_keys(brain)
     also = _agent_history_channels(brain, channel) if bots else []
     store = get_store()
-    staff = request_staff(request)
+    staff = request_staff(request) if staff_chats_private() else ""   # staff see each other's chats only if the admin ticked it
     if staff:
         # A staff member's own chats only (session_owners). Ask the store for more rows than shown, since the owner's
         # chats are taken out after the query, then cut to `limit`.
@@ -24287,7 +24342,7 @@ def sessions_search(request: Request, q: str = Query(...), brain: str = Query(No
     (ô tìm ở cột lịch sử của một trợ lý / quy trình trên trang Cộng sự).
 
     A staff member finds only their own chats (session_owners)."""
-    staff = request_staff(request)
+    staff = request_staff(request) if staff_chats_private() else ""   # staff see each other's chats only if the admin ticked it
     want = max(int(limit or 30), 1)
     results = get_store().search(q, limit=(want * 20 + 200) if staff else limit, brain=_brain_keys(brain),
                                  channel=channel or None,
@@ -24330,7 +24385,7 @@ def sessions_unread_summary(request: Request, brain: str = Query(None), skip: st
     A staff session gets zero counts: the totals cover the owner's chats too, and a red dot for a chat they cannot
     open would only confuse."""
     summary = get_store().unread_summary(_brain_keys(brain), skip=_unread_skip(skip))
-    if request_staff(request):
+    if request_staff(request) and staff_chats_private():
         summary = {k: (0 if isinstance(v, (int, float)) and not isinstance(v, bool) else v)
                    for k, v in (summary or {}).items()}
     return {"ok": True, **summary}
