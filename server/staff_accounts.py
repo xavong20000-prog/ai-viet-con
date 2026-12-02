@@ -30,7 +30,7 @@ import config as cfgmod
 FILE_NAME = ".staff_accounts.json"
 MIN_PASSWORD = 8
 MAX_ACCOUNTS = 50
-_USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{2,32}$")
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,31}$")
 _LOCK = threading.RLock()
 
 

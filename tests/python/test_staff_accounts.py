@@ -63,6 +63,10 @@ r = admin.post("/staff/create", data={"username": "hoa", "password": "short"})
 check("a short password is refused", r.status_code == 400 and r.json().get("code") == "short_password")
 r = admin.post("/staff/create", data={"username": "có dấu", "password": "abcdefgh1"})
 check("a name with spaces or accents is refused", r.status_code == 400 and r.json().get("code") == "bad_username")
+for bad_name in ("..", ".hidden", "-x", "a/b"):
+    r = admin.post("/staff/create", data={"username": bad_name, "password": "abcdefgh1"})
+    check(f"name {bad_name!r} is refused (it could climb out of a folder)", r.status_code == 400
+          and r.json().get("code") == "bad_username")
 r = admin.post("/staff/create", data={"username": "minh", "password": "minh12345"})
 check("a second account", r.status_code == 200)
 lst = admin.get("/staff").json()
