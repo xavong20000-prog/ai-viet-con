@@ -11563,7 +11563,7 @@ def _fold_accents(s: str) -> str:
 
 
 @app.get("/files/search")
-async def files_search(request: Request, brain: str = Query("brain"), q: str = Query(""), limit: int = Query(50),
+async def files_search(request: Request = None, brain: str = Query("brain"), q: str = Query(""), limit: int = Query(50),
                        mode: str = Query("all"), include_dirs: bool = False, only_dirs: bool = False):
     """Tìm note trong GỐC BRAIN (KHÔNG phải trần duyệt - tránh quét cả ổ đĩa trên localhost).
     `mode=name` khớp TÊN file (mọi loại, không phân biệt dấu tiếng Việt), `mode=content` tìm
@@ -11645,7 +11645,7 @@ async def files_search(request: Request, brain: str = Query("brain"), q: str = Q
         return out
 
     items = await run_in_threadpool(_walk)
-    staff = request_staff(request)
+    staff = request_staff(request) if request is not None else ""   # no request: an in-process call, not a staff session
     if staff:   # a staff member never finds a colleague's personal notes (memory_scope.py)
         items = [i for i in items if memory_scope.visible(i.get("path"), staff)]
     return {"items": items, "q": q, "mode": mode}
