@@ -87,9 +87,9 @@ h = execQuery(parseQuery('LIST WHERE type = "project"'), FILES);
 check("list: WHERE frontmatter", h.includes("du-an") && !h.includes("ghi-chu"));
 
 h = execQuery(parseQuery('TABLE status, file.folder AS "Thư mục" WHERE type != ""'), FILES);
-check("table: cột frontmatter + file.*", h.includes("<th>File</th>") && h.includes("<th>Thư mục</th>") && h.includes("<td>doing</td>") && h.includes("<td>notes</td>"));
+check("table: cột frontmatter + file.*", h.includes("<th>Tệp</th>") && h.includes("<th>Thư mục</th>") && h.includes("<td>doing</td>") && h.includes("<td>notes</td>"));
 h = execQuery(parseQuery('TABLE WITHOUT ID file.name FROM "notes"'), FILES);
-check("table: WITHOUT ID bỏ cột File", !h.includes("<th>File</th>") && h.includes("<td>ghi-chu</td>"));
+check("table: WITHOUT ID bỏ cột File", !h.includes("<th>Tệp</th>") && h.includes("<td>ghi-chu</td>"));
 
 h = execQuery(parseQuery('LIST FROM "khong-ton-tai"'), FILES);
 check("rỗng: báo không có kết quả", h.includes("Không có kết quả"));

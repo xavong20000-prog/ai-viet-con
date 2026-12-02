@@ -54,9 +54,9 @@ const team = { legacy: false, status: "active", maker: { slug: "lam", agent_key:
   latest: { verdict: "needs_changes", sha8: "abcd1234", criteria: [{ index: 0, ok: false, reason: "Thiếu kết luận" }],
             fixes: "Thêm mục Kết luận" } };
 h = RS.viewHtml(Object.assign({}, base, { block_reason: "review_changes", run_state: "waiting", team: team }));
-check("dòng đội: ai làm, ai review", h.includes("Làm: lam · Review: duyet"));
-check("bản đã review: mã ngắn và kết luận kèm vòng", h.includes("Bản đã review: abcd1234 · Cần sửa (vòng 1/2)"));
-check("lượt còn theo vai", h.includes("Lượt còn: làm 2/4 · review 3/4"));
+check("dòng đội: ai làm, ai review", h.includes("Làm: lam · Duyệt: duyet"));
+check("bản đã review: mã ngắn và kết luận kèm vòng", h.includes("Bản đã duyệt: abcd1234 · Cần sửa (vòng 1/2)"));
+check("lượt còn theo vai", h.includes("Lượt còn: làm 2/4 · duyệt 3/4"));
 check("đang chờ người làm sửa theo góp ý", h.includes("Đang chờ lam sửa theo góp ý"));
 check("góp ý review trong phần mở rộng (thoát ký tự)", h.includes(vi["resonance.a5_fixes"])
       && h.includes("Thiếu kết luận") && h.includes("Thêm mục Kết luận"));

@@ -476,7 +476,7 @@
     }
     // TABLE
     var cols = q.columns.map(function (c) { return { name: c.name, fn: compile(c.expr) }; });
-    var th = (q.withoutId ? "" : "<th>" + esc(window.t("dv.file_col")) + "</th>") +
+    var th = (q.withoutId ? "" : "<th>" + esc(tw("dv.file_col")) + "</th>") +
       cols.map(function (c) { return "<th>" + esc(c.name) + "</th>"; }).join("");
     var trs = prows.map(function (r) {
       var tds = (q.withoutId ? "" : "<td>" + fileLinkHtml(r.f.path) + "</td>") +

@@ -221,7 +221,7 @@ check("hai trần trong chú thích khớp server", /PROJECT_GHIM_FILE_MAX = 200
 // đúng tên thứ mà file sắp bị gỡ khỏi.
 check("hỏi lại trước khi gỡ file, và nói rõ file vẫn còn trong brain",
   /confirm\(pdT\(pdK\("confirm_remove_file"\)/.test(SU)
-  && /vẫn còn trong brain/.test(VI["proj.confirm_remove_file"] || ""));
+  && /vẫn còn trong bộ não/.test(VI["proj.confirm_remove_file"] || ""));
 check("link nói rõ chỉ mở được khi bộ não có công cụ duyệt web",
   /duyệt web/.test(VI["proj.link_note"] || ""));
 check("link mở ở tab mới có rel=noopener", /rel="noopener noreferrer"/.test(SU));
@@ -336,7 +336,7 @@ check("ghi rõ link do ai gửi", !!VI["cts.from_you"] && !!VI["cts.from_javis"]
 // đúng cái nhãn. Vế phủ định giữ nguyên ý: KHÔNG còn act icon trần nào bên cạnh nút ba chấm.
 check("một nút ba chấm thay cho bốn icon hover",
   /icon: "ellipsis-vertical", title: window\.t\("sess\.proj_acts"\)/.test(SU)
-  && /Chức năng của project/.test(VI["sess.proj_acts"] || "")
+  && /Chức năng của dự án/.test(VI["sess.proj_acts"] || "")
   && !/\{ icon: "palette", title:/.test(SU));
 check("icon ba chấm có thật trong bộ đã vendor",
   /"ellipsis-vertical":/.test(fs.readFileSync(path.join(ROOT, "dashboard", "vendor", "lucide-icons.js"), "utf8")));
@@ -348,8 +348,8 @@ check("hộp chức năng có đủ ghim, đổi icon, đổi tên, xoá, và l�
   /function openProjActs/.test(SU)
   && /window\.t\("sess\.proj_pin"\)/.test(SU) && /ghim/i.test(VI["sess.proj_pin"] || "")
   && /window\.t\("sess\.proj_icon"\)/.test(SU) && /Đổi icon/.test(VI["sess.proj_icon"] || "")
-  && /window\.t\("proj\.rename"\)/.test(SU) && /Đổi tên project/.test(VI["proj.rename"] || "")
-  && /window\.t\("sess\.proj_delete"\)/.test(SU) && /Xoá project/.test(VI["sess.proj_delete"] || "")
+  && /window\.t\("proj\.rename"\)/.test(SU) && /Đổi tên dự án/.test(VI["proj.rename"] || "")
+  && /window\.t\("sess\.proj_delete"\)/.test(SU) && /Xoá dự án/.test(VI["sess.proj_delete"] || "")
   && /window\.t\("sess\.proj_back"\)/.test(SU) && /Quay lại danh sách/.test(VI["sess.proj_back"] || ""));
 check("và có cả lối mở khung Hướng dẫn / File / Link",
   /window\.t\("sess\.proj_drawer"\)/.test(SU)

@@ -33,16 +33,18 @@ const team = { id: "tm_x", team_id: "tm_x", name: "Shop", description: "Sells on
   quality_usage: { attempts: 0, money: {}, coverage: {} } };
 
 const html = TM.teamTabHtml(team, [], {});
+// The heading of the team section, with its markup: the plain word (Vietnamese "Nhóm") also appears in other places.
+const TEAM_HEAD = '<div class="tm-qhead">' + T("teams.tab_team");
 const count = (h, re) => (h.match(re) || []).length;
 
 check("no Advanced section any more", !html.includes("tm-adv") && !html.includes(T("teams.advanced")));
 check("in view: members, the goal, how far the deputy decides, outside actions, the team",
   html.includes(T("teams.tab_members")) && html.includes(T("teams.md.title")) && html.includes(T("teams.level_title"))
-  && html.includes(T("teams.tab_team")) && /class="tm-pin-toggle"/.test(html), html.slice(0, 300));
+  && html.includes(TEAM_HEAD) && /class="tm-pin-toggle"/.test(html), html.slice(0, 300));
 check("the goal comes right after the members, before the other choices",
   html.indexOf(T("teams.tab_members")) < html.indexOf(T("teams.md.title"))
   && html.indexOf(T("teams.md.title")) < html.indexOf(T("teams.level_title"))
-  && html.indexOf(T("teams.level_title")) < html.indexOf(T("teams.tab_team")));
+  && html.indexOf(T("teams.level_title")) < html.indexOf(TEAM_HEAD));
 check("no usage line, no limit numbers, no acceptance form, no detailed rights, no reply log",
   !html.includes('class="tm-usage"') && !html.includes("tm-cap-") && !html.includes("tm-quality-form")
   && !html.includes(T("teams.auth.title")) && !html.includes(T("teams.caps")));
@@ -57,7 +59,7 @@ check("pause is one switch that reads the team's state", /class="tm-pause-toggle
   && /class="tm-pause-toggle" checked/.test(TM.teamTabHtml(Object.assign({}, team, { status: "paused" }), [], {}))
   && !html.includes('name="tm-status"'));
 const zone = html.indexOf("tm-danger-zone");
-check("Archive and Delete stand apart at the very end, in the danger zone", zone > html.indexOf(T("teams.tab_team"))
+check("Archive and Delete stand apart at the very end, in the danger zone", zone > html.indexOf(TEAM_HEAD)
   && html.slice(zone).includes("data-team-archive") && html.slice(zone).includes("data-delete-team")
   && html.indexOf("data-delete-team") > zone);
 const arch = TM.teamTabHtml(Object.assign({}, team, { status: "archived" }), [], {});

@@ -73,7 +73,7 @@ CAM.forEach(([ten, e]) => check("CANARY: KHÔNG cướp " + ten, EC.matchCmd(ev(
 check("nhãn phím tắt của checkbox", EC.keyLabel(EC.CMDS.find(c => c.id === "task")) === "Ctrl+Shift+9");
 check("nhãn phím tắt của tiêu đề 1", EC.keyLabel(EC.CMDS.find(c => c.id === "h1")) === "Ctrl+Alt+1");
 check("lệnh không phím tắt -> nhãn rỗng", EC.keyLabel(EC.CMDS.find(c => c.id === "hr")) === "");
-check("title nút kèm phím tắt", EC.btnTitle(EC.CMDS.find(c => c.id === "task")) === "Checkbox (Ctrl+Shift+9)");
+check("title nút kèm phím tắt", EC.btnTitle(EC.CMDS.find(c => c.id === "task")) === "Ô đánh dấu (Ctrl+Shift+9)");
 check("title nút không phím tắt thì trơn", EC.btnTitle(EC.CMDS.find(c => c.id === "hr")) === "Kẻ ngang");
 
 // ---- 5. Menu "/" bỏ bớt đậm/nghiêng ----
