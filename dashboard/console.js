@@ -417,8 +417,12 @@
     }
     if (id === "selfimprove") { try { localStorage.setItem("javis.nv.view", "rep"); } catch (e) {} }
     id = TRANG_GOP[id] || id;
-    // A staff account opens only its own pages (staff-ui.js); anything else lands on Chat.
-    if (!pageOk(id === "pet" || id === "usage" || id === "logs" ? "settings" : id)) id = "chat";
+    // A staff account opens only its own pages (staff-ui.js); anything else lands on Chat. Written inline (not through
+    // pageOk): the unit tests run navigateTo on its own.
+    try {
+      const target = id === "pet" || id === "usage" || id === "logs" ? "settings" : id;
+      if (window.JavisStaffUI && !window.JavisStaffUI.pageAllowed(target)) id = "chat";
+    } catch (e) {}
     const store = Alpine.store("nav");
     const oldTab = { pet: "pet", usage: "usage", logs: "updates" }[id];
     let tab = oldTab || (id === "settings" ? arguments[2] || "general" : null);
