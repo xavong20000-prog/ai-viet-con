@@ -32,6 +32,8 @@ READ_DENY = (
     "/update", "/autostart", "/remote-access", "/domain/status", "/domain/ssl",
     "/github", "/channels", "/chatbots", "/conversations",
     "/workflows/run", "/workflows/resume", "/workflows/runs",
+    # Whole-folder downloads and brain-wide Markdown scans would carry a colleague's personal notes (memory_scope.py).
+    "/files/zip", "/files/mdindex", "/files/md-hong",
     # The owner's own work and results: team chats, share links, the inbox and notices (they quote answers of the
     # owner's background jobs), tasks, schedules, self-learning, usage. None of it is a staff member's.
     "/teams", "/share", "/inbox", "/notifications", "/notify", "/kanban", "/my-tasks", "/reminders", "/loops", "/loop",
@@ -66,6 +68,23 @@ _NOT_CHAT_IDS = frozenset({"new", "search", "unread-summary", "pin-order"})
 _CHAT_WRITE_DENY = re.compile(r"^/sessions/[^/]+/(model|project)$")
 
 READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+# Query parameters that name a file or folder of the brain (the /files/* routes and the graph).
+PATH_PARAMS = ("path", "dir", "file", "p", "from", "to")
+
+
+def personal_path_denied(path: str, query_pairs, viewer: str) -> bool:
+    """True when a staff request names a personal-notes path of someone else (memory_scope.py): a file or folder under
+    `memory/people/<other>`, or `memory/people` itself. Looks at the file routes (`/files/*`, `/brains/<name>/<path>`)
+    and at every path-like query parameter, whatever the route."""
+    import memory_scope
+    names = []
+    if path.startswith("/brains/"):
+        names.append(path.split("/", 3)[3] if path.count("/") >= 3 else "")
+    for key, value in query_pairs or ():
+        if key in PATH_PARAMS and value:
+            names.append(value)
+    return any(not memory_scope.visible(n, viewer) for n in names)
 
 
 def _under(path: str, prefix: str) -> bool:

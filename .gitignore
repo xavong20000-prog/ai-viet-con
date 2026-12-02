@@ -229,3 +229,6 @@ server/.staff_accounts.json
 server/.staff_accounts.json.tmp
 server/session_owners.json
 server/session_owners.json.tmp
+# Optional tools downloaded into STATE_DIR (meaning search 400 MB, offline ear 1 GB): never commit or ship them.
+server/local-embed/
+server/local-ear/

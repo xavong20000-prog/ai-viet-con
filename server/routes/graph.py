@@ -24,7 +24,23 @@ from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 
 import config as cfgmod
+import memory_scope
+import session_owners
 from graph_builder import graph_with_etag, _color_for, _top_folder, doc_wikilink
+
+
+
+def _without_hidden_notes(data: dict, viewer: str) -> dict:
+    """The graph without the notes this staff member may not see (memory_scope.py): nodes of other people's personal
+    folders and every edge that touches them. Counts are recomputed, so they do not hint at hidden notes."""
+    nodes = [n for n in data.get("nodes", []) if memory_scope.visible(n.get("path", ""), viewer)]
+    keep = {n.get("id") for n in nodes}
+    edges = [e for e in data.get("edges", []) if e.get("source") in keep and e.get("target") in keep]
+    out = dict(data, nodes=nodes, edges=edges)
+    stats = dict(data.get("stats") or {})
+    stats.update(total_notes=len(nodes), total_links=len(edges), hidden=0)
+    out["stats"] = stats
+    return out
 
 
 @dataclass
@@ -254,6 +270,12 @@ def _make_router() -> APIRouter:
         middleware `nen_phan_hoi`."""
         etag, data = await asyncio.to_thread(graph_with_etag, _resolve_graph_roots(source, path),
                                              include_orphans=bool(orphans))
+        staff = session_owners.staff_from_cookies(request.cookies)
+        if staff:
+            # Personal notes of colleagues stay off a staff member's graph (memory_scope.py). Its own ETag, so a
+            # browser that was the admin's a moment ago never reuses the full graph for this person.
+            data = _without_hidden_notes(data, staff)
+            etag = etag + "-" + staff.casefold()
         tag = f'"g-{etag}"'
         hdr = {"ETag": tag, "Cache-Control": "no-cache"}
         if tag in (request.headers.get("if-none-match") or ""):
@@ -284,6 +306,7 @@ def _make_router() -> APIRouter:
         if cfgmod.gate_active() and not cfgmod.valid_session(ws.cookies.get("javis_session", "")):
             await ws.close(code=1008)
             return
+        viewer = session_owners.staff_from_cookies(ws.cookies)    # "" = the admin: nothing is hidden
         await ws.accept()
         qp = ws.query_params
         roots = _resolve_graph_roots(qp.get("source", "all"), qp.get("path") or None)
@@ -341,6 +364,8 @@ def _make_router() -> APIRouter:
                         known[fp] = mt
                 for fp, is_new in changed[:80]:               # chặn burst
                     node, targets = await asyncio.to_thread(_node_payload, fp, roots)
+                    if viewer and not memory_scope.visible((node or {}).get("path", "") or fp, viewer):
+                        continue
                     await ws.send_text(json.dumps({
                         "type": "graph_add", "node": node,
                         "linkTargets": targets, "isNew": is_new,

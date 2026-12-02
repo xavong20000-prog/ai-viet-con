@@ -90,9 +90,22 @@ def _mo_ta_tai_offline() -> dict:
     return local_stt.describe()
 
 
-# 0.435.0: the offline ear (`local_stt`) is the second optional tool. Its own module says how it is checked, installed
-# and removed; the branches below only route to it.
-CONG_CU = {"browser": _mo_ta_trinh_duyet, "local_ear": _mo_ta_tai_offline}
+def _describe_meaning_search() -> dict:
+    import local_embed
+    return local_embed.describe()
+
+
+# 0.435.0: the offline ear (`local_stt`) is the second optional tool; the meaning search (`local_embed`, 2026-12-02) is
+# the third. Each module says how it is checked, installed and removed; the branches below only route to it.
+CONG_CU = {"browser": _mo_ta_trinh_duyet, "local_ear": _mo_ta_tai_offline, "local_embed": _describe_meaning_search}
+# Tool id -> the module that owns it (everything but the browser, which this file handles itself).
+_TOOL_MODULES = {"local_ear": "local_stt", "local_embed": "local_embed"}
+
+
+def _module_of(cong_cu: str):
+    """The module of a tool that has one (local_stt, local_embed), or None for the browser."""
+    name = _TOOL_MODULES.get(cong_cu)
+    return __import__(name) if name else None
 
 
 # ─────────────────────────── dò xem đã có gì chưa ───────────────────────────
@@ -371,9 +384,8 @@ def trang_thai(cong_cu: str = "browser") -> dict:
     d = dict(CONG_CU[cong_cu]())
     viec = _viec.get(cong_cu) or {}
     d["ok"] = True
-    if cong_cu == "local_ear":
-        import local_stt
-        d = local_stt.status(d, viec)
+    if _module_of(cong_cu) is not None:
+        d = _module_of(cong_cu).status(d, viec)
     else:
         d = _trang_thai_browser(d, viec)
     d.update({
@@ -407,9 +419,8 @@ def _lenh_cai(cong_cu: str) -> tuple:
     Gom ở đây để `_chay_tai` chỉ còn phần CHẠY: đọc log, đếm giờ, ghi trạng thái. Thêm công cụ
     thứ ba sau này chỉ phải viết thêm một nhánh ở đây.
     """
-    if cong_cu == "local_ear":
-        import local_stt
-        return local_stt.install_command()
+    if _module_of(cong_cu) is not None:
+        return _module_of(cong_cu).install_command()
     BROWSERS_DIR.mkdir(parents=True, exist_ok=True)
     moi_truong = dict(os.environ)
     moi_truong[ENV_BROWSERS_PATH] = str(BROWSERS_DIR)
@@ -486,9 +497,8 @@ async def _chay_tai(cong_cu: str) -> None:
 
 def _cai_xong(cong_cu: str) -> bool:
     """What the install was for is now on disk and usable."""
-    if cong_cu == "local_ear":
-        import local_stt
-        return local_stt.installed()
+    if _module_of(cong_cu) is not None:
+        return _module_of(cong_cu).installed()
     return bool(duong_dan_chrome())
 
 
@@ -511,12 +521,11 @@ def go(cong_cu: str = "browser") -> dict:
     """Xoá bản AI Việt Côn tự tải. KHÔNG bao giờ đụng tới trình duyệt có sẵn của máy."""
     if cong_cu not in CONG_CU:
         return {"ok": False, "error": localefmt.chu(f"không có công cụ tên {cong_cu!r}", f"no tool named {cong_cu!r}")}
-    if cong_cu == "local_ear":
+    if _module_of(cong_cu) is not None:
         if (_viec.get(cong_cu) or {}).get("dang_chay"):
             return {"ok": False, "error": localefmt.chu("Đang cài, chờ xong rồi gỡ.", "Installing, wait until it finishes.")}
-        import local_stt
         _viec.pop(cong_cu, None)
-        return local_stt.remove()
+        return _module_of(cong_cu).remove()
     goc = BROWSERS_DIR
     if not _da_tai():
         return {"ok": False, "error": localefmt.chu("Không có bản nào do AI Việt Côn cài để gỡ.",

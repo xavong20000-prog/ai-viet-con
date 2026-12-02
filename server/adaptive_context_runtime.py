@@ -372,10 +372,17 @@ class AdaptiveContextCanary:
         if assigned["memory"]:
             try:
                 active = structured.query_terms() if structured else []
+                # A staff member's chat sees the shared memory and their own notes only (memory_scope.py).
+                try:
+                    import session_owners
+                    viewer = session_owners.owner_of(session_id)
+                except Exception:  # noqa: BLE001 - no owner map readable: treat as the admin chat, as before
+                    viewer = ""
                 found = self.memory.retrieve(
                     brain, objective, active_state=active,
                     limit=policies["memory"].max_items,
                     min_confidence=policies["memory"].min_confidence,
+                    viewer=viewer,
                 )
                 status["memory"].update({
                     "confidence": found.confidence, "coverage": found.coverage,

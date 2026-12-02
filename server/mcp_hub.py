@@ -199,6 +199,9 @@ def allow_patterns():
 # browser's own tools away from a bot.
 OWNER_ONLY_TOOLS = frozenset({"javis_reply_policy", "javis_reply_policy_tune", "javis_team", "javis_memory",
                               "javis_watch", "javis_login",
+                              # 2026-12-02: searches the office memory by meaning and words. A customer's bot must
+                              # never read the office's notes.
+                              "javis_memory_search",
                               # 0.403.0: changes which notices reach the owner. A customer must never mute the owner.
                               "javis_notify",
                               # 2026-11-04: renames AI Việt Côn in the owner's brain. Not a customer's call.
@@ -1273,6 +1276,29 @@ def _builtin_tools(mode, vault_root, include_ambient=False, hidden=None, lang=""
         {"path": {"type": "string"}, "old_string": {"type": "string"},
          "new_string": {"type": "string"}, "replace_all": {"type": "boolean"}},
         ["path", "old_string", "new_string"], _edit, effect="write")
+    async def _memory_search(args):
+        args = args or {}
+        query = str(args.get("query") or "").strip()
+        if not query:
+            return "ERROR: query is empty."
+        if not vault_root:
+            return "ERROR: there is no brain to search."
+        sid = str((turn_context.current() or {}).get("session_id") or "")
+        import memory_search
+        import session_owners
+        # A staff member's chat sees the shared memory and their own notes only (memory_scope.py); the admin sees all.
+        viewer = session_owners.owner_of(sid) if sid else ""
+
+        def _run():
+            return memory_search.render(memory_search.search(vault_root, query, args.get("limit") or 6, viewer), viewer)
+        return await asyncio.to_thread(_run)
+
+    add("javis_memory_search", "Search the brain's MEMORY by meaning and by words: use it for 'what do we know / did "
+        "we decide / what did someone say about X', before you answer from guesswork. It finds a note even when it "
+        "uses different words than the question (when the meaning search is installed) and returns the best notes "
+        "with their file path and lines; open the file with javis_read_file for more. Staff chats get the shared "
+        "office memory plus that person's own notes only. For text inside any file use javis_search_files.",
+        {"query": {"type": "string"}, "limit": {"type": "integer"}}, ["query"], _memory_search)
     add("javis_search_files", "Tìm trong file: target='content' tìm theo nội dung (regex), target='files' "
         "tìm theo tên file (glob như '*.py' hoặc một đoạn tên). path: thư mục để tìm (bỏ trống = thư mục "
         "làm việc, hoặc gốc brain). file_glob lọc loại file, context = số dòng kèm quanh chỗ khớp.",

@@ -56,6 +56,17 @@ def _norm(name) -> str:
     return str(name or "").strip().casefold()
 
 
+def staff_from_cookies(cookies) -> str:
+    """The staff username of a browser session cookie jar, or "" (the admin, no session, or no login at all)."""
+    try:
+        tok = cookies.get("javis_session", "")
+    except Exception:  # noqa: BLE001
+        return ""
+    if not tok or not cfgmod.valid_session(tok):
+        return ""
+    return cfgmod.session_staff(tok)
+
+
 def owner_of(session_id) -> str:
     """The staff username that owns this chat, or "" when it belongs to the owner (admin)."""
     with _LOCK:
