@@ -306,6 +306,7 @@ import bot_shield
 import staff_accounts
 import staff_access
 import session_owners
+import menu_hide
 app.add_middleware(nen_phan_hoi.NenPhanHoi)
 # CORS KHÔNG dùng '*' nữa: dashboard cùng-origin (không cần CORS). Chống trang web độc ĐỌC API qua trình duyệt;
 # phần chống GHI/CSRF ở _csrf_guard bên dưới.
@@ -8086,6 +8087,15 @@ async def settings_set(section: str = Form(...), data: str = Form("{}")):
         # javis_plan for the API brains (plan_tool.py): the "+" menu of the composer switches it on and off.
         if "plan_tool" in patch:
             cfg.setdefault("chat", {})["plan_tool"] = bool(patch["plan_tool"])
+    elif section == "menu":
+        # Hide features the office never uses (AI Viet Con, owner brief: Discord, Lark, WeChat, WhatsApp, Slack...).
+        # Display only: the rail and the channel pickers of the dashboard leave them out (dashboard/menu-hide.js).
+        # Nothing is switched off or deleted, so showing an item again brings it back as it was.
+        mn = cfg.setdefault("menu", {})
+        for key in ("hidden_pages", "hidden_channels"):
+            if key in patch:
+                mn[key] = menu_hide.clean_ids(patch[key], keep_visible=menu_hide.ALWAYS_SHOWN if key == "hidden_pages"
+                                              else ())
     elif section == "general":
         if "workspace_name" in patch:
             cfg["workspace_name"] = patch["workspace_name"] or "AI Việt Côn"

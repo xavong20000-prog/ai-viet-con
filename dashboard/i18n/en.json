@@ -7804,5 +7804,12 @@
   "staff.me_head": "Your account",
   "staff.me_signed": "Signed in as {name}",
   "staff.me_note": "This is a staff account. Ask the admin if you need more access.",
-  "staff.me_pw_done": "Password changed."
+  "staff.me_pw_done": "Password changed.",
+  "menuhide.title": "Menu",
+  "menuhide.sub": "Hide features the office does not use",
+  "menuhide.desc": "Untick to hide. Only hidden from the menu, nothing is turned off or deleted; tick again to show.",
+  "menuhide.pages": "Pages on the side menu",
+  "menuhide.channels": "Chat channels (Telegram, Zalo, Discord, Slack...)",
+  "menuhide.show_all": "Show everything",
+  "menuhide.saved": "Menu saved."
 }

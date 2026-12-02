@@ -2783,8 +2783,12 @@
     opts = opts || {};
     // Gọi từ tab Chatbot thì sổ kênh có thể chưa nạp: không có nó thì modal hiện ra trống trơn.
     if (!_kenhDS.length) { try { await taiTK(); } catch (e) {} }
-    var kenhBot = _kenhDS.filter(function (k) { return k.kind === "bot"; });
-    var kenhKhac = _kenhDS.filter(function (k) { return k.kind !== "bot"; });
+    // Channels the owner hid in Settings > Menu (menu-hide.js) are not offered. Accounts already added keep working.
+    var shown = _kenhDS.filter(function (k) {
+      try { return !(window.JavisMenuHide && window.JavisMenuHide.channelHidden(k.id)); } catch (e) { return true; }
+    });
+    var kenhBot = shown.filter(function (k) { return k.kind === "bot"; });
+    var kenhKhac = shown.filter(function (k) { return k.kind !== "bot"; });
     var chon = kenhBot.length ? kenhBot[0].id : "";
     var uname = "", meta = {};
     var box = el('<div class="ht-modal"><div class="ht-form">' +

@@ -5038,3 +5038,9 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible { border-color: var
 .staff-login{ color:var(--text3); font-size:13px; }
 .staff-acts{ margin-top:0; }
 .staff-new-head{ margin:18px 0 4px; font-size:14px; }
+
+/* Settings > Menu: hide features the office does not use (menu-hide.js) */
+.mh-card .mh-head{ margin:12px 0 6px; font-weight:600; font-size:13px; color:var(--text2); }
+.mh-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:6px 12px; }
+.mh-item{ display:flex; align-items:center; gap:6px; cursor:pointer; font-size:14px; }
+.mh-item.mh-locked{ opacity:.55; cursor:default; }

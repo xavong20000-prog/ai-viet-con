@@ -158,16 +158,20 @@
   // the rail with the Code group; its id still opens it.
   const RAIL_AN = new Set(["chatbots", "usage", "pet", "logs", "coding"]);
   // Trả về [{label, foot, items:[...]}], bỏ id không tồn tại. Mục nào chưa xếp nhóm → dồn vào "Khác".
+  // Pages the owner hid in Settings > Menu (menu-hide.js). Chat, Settings and Account never hide.
+  function railHidden(id) {
+    try { return !!(window.JavisMenuHide && window.JavisMenuHide.pageHidden(id)); } catch (e) { return false; }
+  }
   // A page this account may open. Staff accounts (staff-ui.js) see only a few pages; the admin sees every page.
   function pageOk(id) {
     try { return !window.JavisStaffUI || window.JavisStaffUI.pageAllowed(id); } catch (e) { return true; }
   }
   function railGroups() {
     const seen = new Set(RAIL_TOP);
-    const top = RAIL_TOP.filter(pageOk).map(id => RAIL_BY_ID[id]).filter(Boolean);
+    const top = RAIL_TOP.filter(id => !railHidden(id) && pageOk(id)).map(id => RAIL_BY_ID[id]).filter(Boolean);
     const groups = RAIL_GROUPS.map(g => {
       const items = (g.ids || [])
-        .map(id => { seen.add(id); return RAIL_AN.has(id) || !pageOk(id) ? null : RAIL_BY_ID[id]; })
+        .map(id => { seen.add(id); return RAIL_AN.has(id) || railHidden(id) || !pageOk(id) ? null : RAIL_BY_ID[id]; })
         .filter(Boolean);
       return { label: g.label, icon: g.icon || "", foot: !!g.foot, items };
     }).filter(g => g.items.length);
@@ -176,7 +180,7 @@
     // nào, nên `seen` không bao giờ chứa nó, nên nó rơi vào nhánh "dồn vào nhóm cuối" và
     // hiện ra ở cuối nhóm Hệ thống - đúng chỗ chẳng ai ngờ (chủ repo thấy 21/09). Chú thích
     // của RAIL_AN thì vẫn khẳng định nó đã bị ẩn.
-    const rest = RAIL_ITEMS.filter(i => !seen.has(i.id) && !RAIL_AN.has(i.id) && pageOk(i.id));
+    const rest = RAIL_ITEMS.filter(i => !seen.has(i.id) && !RAIL_AN.has(i.id) && !railHidden(i.id) && pageOk(i.id));
     if (rest.length) {
       const foot = groups.find(g => g.foot);
       if (foot) foot.items.push(...rest); else groups.push({ label: t("nav.group.khac"), foot: false, items: rest });
@@ -7308,6 +7312,15 @@
       fields: [["phone_number_id", false, "123456789012345"], ["access_token", true, "EAA..."], ["app_secret", true, ""]],
       allowKey: "allow", queue: true, webhook: true },
   ];
+  // For the Settings > Menu checklist (menu-hide.js): which admin channel tabs exist.
+  if (typeof window !== "undefined") window.JavisAdminChannels = ADMIN_CH.map(c => ({ key: c.key, title: c.title }));
+  // The admin channel tabs the owner did not hide in Settings > Menu. A channel already running stays running;
+  // hiding only takes its tab away. All hidden: every tab shows again rather than an empty page.
+  function shownAdminChannels() {
+    const H = window.JavisMenuHide;
+    const shown = H ? ADMIN_CH.filter(c => !H.channelHidden(c.key)) : ADMIN_CH;
+    return shown.length ? shown : ADMIN_CH;
+  }
   // Hướng dẫn mở đúng bản theo ngôn ngữ giao diện: tiếng Việt ở docs/, mọi thứ tiếng khác ở docs/en/.
   const DOC_GUIDE = { slack: "29-slack-whatsapp.md", whatsapp: "29-slack-whatsapp.md",
                       discord: "30-discord-lark.md", lark: "30-discord-lark.md" };
@@ -7362,21 +7375,22 @@
 
   async function renderChannels(el) {
     el.innerHTML = `<div class="pg-loading pg-page">${esc(t("common.loading"))}</div>`;
-    const [s, ...stats] = await Promise.all([freshSettings(), ...ADMIN_CH.map(achFetch)]);
+    const CH = shownAdminChannels();
+    const [s, ...stats] = await Promise.all([freshSettings(), ...CH.map(achFetch)]);
     const state = {};
-    ADMIN_CH.forEach((def, i) => { state[def.key] = achState(def, stats[i]); });
+    CH.forEach((def, i) => { state[def.key] = achState(def, stats[i]); });
     let cur = "";
     try { cur = localStorage.getItem(ACH_TAB_KEY) || ""; } catch (e) {}
-    if (!ADMIN_CH.some(c => c.key === cur)) {
-      // Lần đầu: mở kênh đang chạy (hoặc đang lỗi) đầu tiên, không thì Telegram.
-      const live = ADMIN_CH.find(c => ["run", "err", "start"].includes(state[c.key].state));
-      cur = live ? live.key : "telegram";
+    if (!CH.some(c => c.key === cur)) {
+      // Lần đầu: mở kênh đang chạy (hoặc đang lỗi) đầu tiên, không thì kênh đầu tiên còn hiện.
+      const live = CH.find(c => ["run", "err", "start"].includes(state[c.key].state));
+      cur = live ? live.key : CH[0].key;
     }
     el.innerHTML = `
       <div class="ach">
         <div class="ach-intro">${infoPair(`${esc(window.t("ach.intro"))} <a href="#" data-ach-go="chatbots">${esc(window.t("ach.intro_link"))} →</a>`)}</div>
         <div class="ach-tabs" role="tablist" aria-label="${esc(t("page.channels.title"))}">
-          ${ADMIN_CH.map(c => `<button type="button" role="tab" id="ach-tab-${c.key}" data-ach-tab="${c.key}"
+          ${CH.map(c => `<button type="button" role="tab" id="ach-tab-${c.key}" data-ach-tab="${c.key}"
             aria-controls="ach-panel" aria-selected="${c.key === cur}" tabindex="${c.key === cur ? 0 : -1}">
             ${Icons.kenh(c.key, { size: "18px" })}<span>${esc(c.tab || c.title)}</span><i class="ach-dot st-${state[c.key].state}" aria-hidden="true"></i></button>`).join("")}
         </div>
@@ -7384,7 +7398,7 @@
       </div>`;
     const go = el.querySelector("[data-ach-go]");
     if (go) go.onclick = (e) => { e.preventDefault(); navigateTo("chatbots"); };
-    const keys = ADMIN_CH.map(c => c.key);
+    const keys = CH.map(c => c.key);
     const panel = el.querySelector("#ach-panel");
     const select = (key, focus) => {
       cur = key;
@@ -7413,7 +7427,7 @@
         }
       });
       panel.setAttribute("aria-labelledby", "ach-tab-" + key);
-      achPanel(panel, ADMIN_CH.find(c => c.key === key), s, state, el);
+      achPanel(panel, CH.find(c => c.key === key), s, state, el);
     };
     el.querySelectorAll("[data-ach-tab]").forEach(btn => {
       btn.onclick = () => select(btn.dataset.achTab, true);
@@ -9220,6 +9234,11 @@
         </div>
       </details>
 
+      <details class="settings-group" data-settings-section="general" open>
+        <summary><span><b>${esc(t("menuhide.title"))}</b><small>${esc(t("menuhide.sub"))}</small></span><span class="settings-caret">${ic("chevron-down")}</span></summary>
+        <div class="settings-group-body" id="menuHideHost"></div>
+      </details>
+
       <div class="cs-host"></div>
 
       <details class="settings-group" data-settings-section="general" id="setAutostartSec" style="display:none">
@@ -9234,6 +9253,7 @@
         </div>
       </details>
     </div>`;
+    if (window.JavisMenuHide) window.JavisMenuHide.renderSettingsCard(document.getElementById("menuHideHost"));
     const host = el.querySelector(".cs-host");
     const qs = document.getElementById("quickSet");
     if (qs && host) host.appendChild(qs);         // nhúng bộ điều khiển cũ vào trang (giữ handler)
@@ -9767,6 +9787,8 @@
         return true;
       },
       groupIds() { return RAIL_GROUPS.map(g => g.id).filter(Boolean); },
+      // Every page the side menu can show, for the Settings > Menu checklist (menu-hide.js): [{id, label}].
+      railItems() { return RAIL_ITEMS.filter(i => !RAIL_AN.has(i.id)).map(i => ({ id: i.id, label: i.label })); },
       // Trang đang mở. app.js hỏi để biết có nên nạp lại cockpit ngay hay hoãn tới lúc về
       // màn chính (xem capNhatManChinh bên app.js).
       active() { const s = _navStore(); return (s && s.active) || "home"; },
@@ -9918,6 +9940,8 @@
         navigateTo(id);
       },
     });
+    // The owner hid or showed pages in Settings > Menu: redraw the rail.
+    window.addEventListener("javis:menu-hide", () => { Alpine.store("nav").i18nTick++; });
     // Signed in as staff (or back to admin): redraw the rail, and leave a page this account may not open.
     window.addEventListener("javis:role", () => {
       const s = Alpine.store("nav");

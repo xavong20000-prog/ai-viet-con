@@ -7804,5 +7804,12 @@
   "staff.me_head": "Tài khoản của bạn",
   "staff.me_signed": "Đang đăng nhập: {name}",
   "staff.me_note": "Đây là tài khoản nhân viên. Cần thêm quyền thì nhờ quản trị viên.",
-  "staff.me_pw_done": "Đã đổi mật khẩu."
+  "staff.me_pw_done": "Đã đổi mật khẩu.",
+  "menuhide.title": "Menu",
+  "menuhide.sub": "Ẩn chức năng văn phòng không dùng",
+  "menuhide.desc": "Bỏ tích để ẩn. Chỉ ẩn khỏi menu, không tắt hay xoá gì; tích lại là hiện lại.",
+  "menuhide.pages": "Trang trên menu bên trái",
+  "menuhide.channels": "Kênh chat (Telegram, Zalo, Discord, Slack...)",
+  "menuhide.show_all": "Hiện lại tất cả",
+  "menuhide.saved": "Đã lưu menu."
 }
