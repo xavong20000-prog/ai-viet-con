@@ -7773,5 +7773,12 @@
   "sec.d_wrong_pw": "wrong password",
   "sec.d_pw": "with password",
   "sec.d_pw_2fa": "password + 2FA",
-  "sec.d_setup": "first setup"
+  "sec.d_setup": "first setup",
+  "menuhide.title": "Menu",
+  "menuhide.sub": "Hide features the office does not use",
+  "menuhide.desc": "Untick to hide. Only hidden from the menu, nothing is turned off or deleted; tick again to show.",
+  "menuhide.pages": "Pages on the side menu",
+  "menuhide.channels": "Chat channels (Telegram, Zalo, Discord, Slack...)",
+  "menuhide.show_all": "Show everything",
+  "menuhide.saved": "Menu saved."
 }
