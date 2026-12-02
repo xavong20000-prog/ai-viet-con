@@ -307,6 +307,7 @@ import staff_accounts
 import staff_access
 import session_owners
 import menu_hide
+import memory_scope
 app.add_middleware(nen_phan_hoi.NenPhanHoi)
 # CORS KHÔNG dùng '*' nữa: dashboard cùng-origin (không cần CORS). Chống trang web độc ĐỌC API qua trình duyệt;
 # phần chống GHI/CSRF ở _csrf_guard bên dưới.
@@ -510,6 +511,8 @@ def _staff_refusal(request, path: str, staff: str):
         cfgmod.drop_session(request.cookies.get("javis_session", ""))
         return JSONResponse({"error": "unauthorized", "auth_required": True, "staff_disabled": True}, status_code=401)
     why = staff_access.decide(path, request.method)
+    if why is None and staff_access.personal_path_denied(path, request.query_params.multi_items(), staff):
+        why = "not_your_notes"
     if why is None:
         sid = staff_access.chat_id_in_path(path)
         if sid and not session_owners.can_use(sid, staff, exists=bool(get_store().get_session(sid))):
@@ -1446,6 +1449,20 @@ def build_system_prompt(brain: str = "brain", include_memory: bool = True,
         base += main_prompt_rendering.render_memory_block(mem, memory_cap=MEMORY_INDEX_MAX)
     if not memory_control.learning_enabled(_brain_memory_dir(brain)):
         base += memory_control.LEARNING_OFF_NOTE
+    # Staff accounts: the chat of a staff member keeps that person's own notes apart from the shared office memory
+    # (memory_scope.py): where to save what, and that a colleague's notes are never read out.
+    if session_id and include_memory:
+        try:
+            _who = session_owners.owner_of(session_id)
+            if _who:
+                _acc = staff_accounts.get(_who) or {}
+                _folder = memory_scope.ensure_person_dir(_brain_root(brain), _who)
+                _own_index = ""
+                if _folder is not None and (_folder / "MEMORY.md").is_file():
+                    _own_index = (_folder / "MEMORY.md").read_text(encoding="utf-8", errors="replace")[:4000]
+                base += memory_scope.prompt_block(_who, _acc.get("display_name", ""), _own_index)
+        except Exception as _e:  # noqa: BLE001 - the note is a bonus: a chat never fails for it
+            print(f"[memory scope] {type(_e).__name__}: {_e}", file=sys.stderr)
     # Ngay sau bộ nhớ, TRƯỚC lớp agentic: hướng dẫn project là luật hành xử, phải đứng cùng
     # khu với CLAUDE.md và MEMORY.md chứ không lẫn vào khối đường dẫn kỹ thuật bên dưới.
     if project_id:
@@ -11556,7 +11573,7 @@ def _fold_accents(s: str) -> str:
 
 
 @app.get("/files/search")
-async def files_search(brain: str = Query("brain"), q: str = Query(""), limit: int = Query(50),
+async def files_search(request: Request, brain: str = Query("brain"), q: str = Query(""), limit: int = Query(50),
                        mode: str = Query("all"), include_dirs: bool = False, only_dirs: bool = False):
     """Tìm note trong GỐC BRAIN (KHÔNG phải trần duyệt - tránh quét cả ổ đĩa trên localhost).
     `mode=name` khớp TÊN file (mọi loại, không phân biệt dấu tiếng Việt), `mode=content` tìm
@@ -11638,6 +11655,9 @@ async def files_search(brain: str = Query("brain"), q: str = Query(""), limit: i
         return out
 
     items = await run_in_threadpool(_walk)
+    staff = request_staff(request)
+    if staff:   # a staff member never finds a colleague's personal notes (memory_scope.py)
+        items = [i for i in items if memory_scope.visible(i.get("path"), staff)]
     return {"items": items, "q": q, "mode": mode}
 
 
