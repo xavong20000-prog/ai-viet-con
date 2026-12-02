@@ -1714,17 +1714,42 @@ def _save_sessions():
         pass
 
 
-def new_session(ip: str = "", ua: str = "", remember: bool = True):
-    """A new sign-in session. remember=False is "Keep me signed in" left unticked (see _SHORT_SESSION_IDLE)."""
+def new_session(ip: str = "", ua: str = "", remember: bool = True, staff: str = ""):
+    """A new sign-in session. remember=False is "Keep me signed in" left unticked (see _SHORT_SESSION_IDLE).
+
+    `staff`: the staff account (staff_accounts.py) this session signs in, or "" for the owner (admin). Kept in
+    SESSION_META, so a session made before staff accounts existed is the owner's."""
     t = secrets.token_urlsafe(32)
     SESSIONS[t] = _time.time()
     _save_sessions()
     if ip or ua:
         note_session_device(t, ip, ua)
-    if not remember:
-        SESSION_META.setdefault(t, {})["remember"] = False
+    if not remember or staff:
+        m = SESSION_META.setdefault(t, {})
+        if not remember:
+            m["remember"] = False
+        if staff:
+            m["staff"] = str(staff)
         _save_session_meta()
     return t
+
+
+def session_staff(token) -> str:
+    """The staff username of a sign-in session, or "" for the owner's session (and for no session)."""
+    return str((SESSION_META.get(token) or {}).get("staff") or "") if token else ""
+
+
+def drop_staff_sessions(username) -> int:
+    """End every session of one staff account (deleted, disabled or given a new password). Returns how many."""
+    want = str(username or "").strip().casefold()
+    gone = [tok for tok in list(SESSIONS) if want and session_staff(tok).strip().casefold() == want]
+    for tok in gone:
+        SESSIONS.pop(tok, None)
+        SESSION_META.pop(tok, None)
+    if gone:
+        _save_sessions()
+        _save_session_meta()
+    return len(gone)
 
 
 # "Keep me signed in" left unticked (2026-11-14). The owner asked for it to sign in on someone else's device: the

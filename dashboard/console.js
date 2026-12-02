@@ -162,12 +162,16 @@
   function railHidden(id) {
     try { return !!(window.JavisMenuHide && window.JavisMenuHide.pageHidden(id)); } catch (e) { return false; }
   }
+  // A page this account may open. Staff accounts (staff-ui.js) see only a few pages; the admin sees every page.
+  function pageOk(id) {
+    try { return !window.JavisStaffUI || window.JavisStaffUI.pageAllowed(id); } catch (e) { return true; }
+  }
   function railGroups() {
     const seen = new Set(RAIL_TOP);
-    const top = RAIL_TOP.filter(id => !railHidden(id)).map(id => RAIL_BY_ID[id]).filter(Boolean);
+    const top = RAIL_TOP.filter(id => !railHidden(id) && pageOk(id)).map(id => RAIL_BY_ID[id]).filter(Boolean);
     const groups = RAIL_GROUPS.map(g => {
       const items = (g.ids || [])
-        .map(id => { seen.add(id); return RAIL_AN.has(id) || railHidden(id) ? null : RAIL_BY_ID[id]; })
+        .map(id => { seen.add(id); return RAIL_AN.has(id) || railHidden(id) || !pageOk(id) ? null : RAIL_BY_ID[id]; })
         .filter(Boolean);
       return { label: g.label, icon: g.icon || "", foot: !!g.foot, items };
     }).filter(g => g.items.length);
@@ -176,7 +180,7 @@
     // nào, nên `seen` không bao giờ chứa nó, nên nó rơi vào nhánh "dồn vào nhóm cuối" và
     // hiện ra ở cuối nhóm Hệ thống - đúng chỗ chẳng ai ngờ (chủ repo thấy 21/09). Chú thích
     // của RAIL_AN thì vẫn khẳng định nó đã bị ẩn.
-    const rest = RAIL_ITEMS.filter(i => !seen.has(i.id) && !RAIL_AN.has(i.id) && !railHidden(i.id));
+    const rest = RAIL_ITEMS.filter(i => !seen.has(i.id) && !RAIL_AN.has(i.id) && !railHidden(i.id) && pageOk(i.id));
     if (rest.length) {
       const foot = groups.find(g => g.foot);
       if (foot) foot.items.push(...rest); else groups.push({ label: t("nav.group.khac"), foot: false, items: rest });
@@ -417,6 +421,12 @@
     }
     if (id === "selfimprove") { try { localStorage.setItem("javis.nv.view", "rep"); } catch (e) {} }
     id = TRANG_GOP[id] || id;
+    // A staff account opens only its own pages (staff-ui.js); anything else lands on Chat. Written inline (not through
+    // pageOk): the unit tests run navigateTo on its own.
+    try {
+      const target = id === "pet" || id === "usage" || id === "logs" ? "settings" : id;
+      if (window.JavisStaffUI && !window.JavisStaffUI.pageAllowed(target)) id = "chat";
+    } catch (e) {}
     const store = Alpine.store("nav");
     const oldTab = { pet: "pet", usage: "usage", logs: "updates" }[id];
     let tab = oldTab || (id === "settings" ? arguments[2] || "general" : null);
@@ -7670,6 +7680,8 @@
 
   // ---- Trang Tài khoản: workspace + đăng nhập ----
   async function renderAccount(el) {
+    // A staff account gets its own small page: its name, its password, sign out (staff-ui.js).
+    if (window.JavisStaffUI && window.JavisStaffUI.isStaff()) { window.JavisStaffUI.renderStaffAccount(el); return; }
     el.innerHTML = `<div class="pg-loading pg-page">${esc(t("common.loading"))}</div>`;
     const s = await freshSettings();
     const auth = s.auth || {};
@@ -7708,6 +7720,7 @@
           ${auth.has_password ? '<div class="ac-forgot" id="acForgot"></div>' : ""}
         </div>
       </div>
+      ${auth.has_password ? '<div id="acStaffHost"></div>' : ""}
       </div>
       <div id="acPanelSecurity" role="tabpanel" ${acTab === "security" ? "" : "hidden"}>
         <div class="cview-section">
@@ -7759,6 +7772,8 @@
     });
     renderSecurity();
     renderForgot(document.getElementById("acForgot"));
+    // Staff accounts card (staff-ui.js): only once the admin account has a password.
+    if (window.JavisStaffUI && document.getElementById("acStaffHost")) window.JavisStaffUI.renderAdminCard(document.getElementById("acStaffHost"));
     const wsStatus = document.getElementById("acWsStatus");
     document.getElementById("acWsSave").onclick = async () => {
       wsStatus.textContent = window.t("settings.saving");
@@ -9927,6 +9942,12 @@
     });
     // The owner hid or showed pages in Settings > Menu: redraw the rail.
     window.addEventListener("javis:menu-hide", () => { Alpine.store("nav").i18nTick++; });
+    // Signed in as staff (or back to admin): redraw the rail, and leave a page this account may not open.
+    window.addEventListener("javis:role", () => {
+      const s = Alpine.store("nav");
+      s.i18nTick++;
+      if (!pageOk(s.active)) navigateTo("chat");
+    });
   });
 
   // ============================================================

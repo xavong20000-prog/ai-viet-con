@@ -5031,6 +5031,13 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible { border-color: var
   .tm-page.tm-mini .tm-new, .tm-page.tm-mini .tm-import { font-size: 0; gap: 0; padding: 8px; margin-left: 0; }
   .tm-page.tm-mini .tm-import svg, .tm-page.tm-mini .tm-import .ic { width: 18px; height: 18px; }
 }
+/* Staff accounts card on the Account page (staff-ui.js) */
+.staff-list{ display:flex; flex-direction:column; gap:10px; margin:10px 0 4px; }
+.staff-row{ display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; }
+.staff-who{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.staff-login{ color:var(--text3); font-size:13px; }
+.staff-acts{ margin-top:0; }
+.staff-new-head{ margin:18px 0 4px; font-size:14px; }
 
 /* Settings > Menu: hide features the office does not use (menu-hide.js) */
 .mh-card .mh-head{ margin:12px 0 6px; font-weight:600; font-size:13px; color:var(--text2); }

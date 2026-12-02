@@ -224,3 +224,8 @@ server/client_errors.tmp
 # Desktop installers built by packaging/ (CI publishes them on the "desktop" release)
 /dist/
 packaging/windows/Vietnamese.isl
+# Staff accounts (staff_accounts.py, session_owners.py): password hashes and who owns which chat.
+server/.staff_accounts.json
+server/.staff_accounts.json.tmp
+server/session_owners.json
+server/session_owners.json.tmp
