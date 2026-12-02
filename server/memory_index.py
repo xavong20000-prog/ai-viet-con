@@ -18,6 +18,9 @@ from pathlib import Path
 
 from capability_registry import brain_scope
 from context_compiler import ContextItem, HeuristicTokenizer
+import local_embed
+import memory_scope
+import memory_vectors
 import sqlite_tune
 
 # v2: line-ref theo dòng thật của file. v3: record_id băm cả scope, nên chỉ mục dựng bằng
@@ -34,6 +37,13 @@ _MEMORY_HINT_RE = re.compile(
     r"\b(nhớ|memory|trước đây|lần trước|đã nói|hôm trước|của anh|của tôi|"
     r"remember|previously|last time|my preference|we decided)\b", re.IGNORECASE,
 )
+
+
+# Background embedding is shared by every MemoryIndex object of the process (the adaptive context and the search tool
+# each hold one on the same file): which (file, scope) is being embedded now, and when a failed run may be retried.
+_EMBEDDING: set = set()
+_EMBED_RETRY_AT = [0.0]
+_EMBED_LOCK = threading.Lock()
 
 
 def _sha(value: str) -> str:
@@ -189,6 +199,7 @@ class MemoryIndex:
                 self._fts = True
             except sqlite3.OperationalError:
                 self._fts = False
+            memory_vectors.ensure_schema(db)
             db.commit()
             self._db = db
             return db
@@ -455,11 +466,18 @@ class MemoryIndex:
             return ""
 
     def retrieve(self, brain: str | Path, query: str, active_state: Iterable[str] = (),
-                 limit: int = 6, min_confidence: float = 0.38) -> MemoryRetrieval:
+                 limit: int = 6, min_confidence: float = 0.38, viewer: str = "",
+                 wait_semantic: bool = False) -> MemoryRetrieval:
+        """`viewer`: "" is the admin (sees every note); a staff username sees the shared memory and their own
+        folder only (memory_scope.py). `wait_semantic`: wait for the meaning model to start (a tool the AI called on
+        purpose may wait; a chat turn never does, it falls back to keywords until the model is warm)."""
         brain = Path(brain).resolve()
         meta = self.rebuild(brain)
         scope = brain_scope(brain)
         db = self._conn()
+        allow = (lambda ref: memory_scope.visible(ref, viewer)) if str(viewer or "").strip() else (lambda ref: True)
+        self._kick_embedding(scope)
+        qvec = self._query_vector(query, wait_semantic)
         current_terms = _terms(str(query or ""))[:16]
         query_text = " ".join([str(query or "")] + [str(x) for x in active_state or []])
         terms = list(dict.fromkeys(current_terms + _terms(query_text)))[:24]
@@ -470,10 +488,12 @@ class MemoryIndex:
         with self._lock:
             core_rows = db.execute(
                 "SELECT * FROM memory_records WHERE scope=? AND always_on=1 "
-                "ORDER BY importance DESC,record_id LIMIT 3", (scope,)
+                "ORDER BY importance DESC,record_id LIMIT 12", (scope,)
             ).fetchall()
             for row in core_rows:
                 item = self._row(row); item["retrieval_score"] = 0.92
+                if not allow(item["content_ref"]) or len(selected) >= 3:
+                    continue
                 selected[item["record_id"]] = item
             if core_rows:
                 stages.append("identity_core")
@@ -488,7 +508,7 @@ class MemoryIndex:
             exact_seen = set()
             for row in exact_rows:
                 item = self._row(row)
-                if item["record_id"] in exact_seen:
+                if item["record_id"] in exact_seen or not allow(item["content_ref"]):
                     continue
                 exact_seen.add(item["record_id"])
                 hit = len(set(terms) & set(item["normalized"].split())) / max(1, len(terms))
@@ -509,6 +529,7 @@ class MemoryIndex:
                     ).fetchall()
                 except sqlite3.OperationalError:
                     fts_rows = []
+                fts_rows = [r for r in fts_rows if allow(r["content_ref"])]
                 for rank, row in enumerate(fts_rows):
                     item = self._row(row)
                     overlap = len(set(terms) & set(item["normalized"].split())) / max(1, len(terms))
@@ -520,6 +541,28 @@ class MemoryIndex:
                     selected[item["record_id"]] = item
                 if fts_rows:
                     stages.append("fts_semantic")
+
+            if qvec is not None:
+                # Search by meaning (memory_vectors.py): records whose vector points the same way as the question,
+                # whatever words they use. Added to what the keywords found; a record found both ways keeps the
+                # better score plus a small bonus for the agreement.
+                hits = memory_vectors.search(db, scope, local_embed.model_name(), qvec, limit=12, allow=allow)
+                for record_id, cosine in hits:
+                    score = memory_vectors.cosine_to_score(cosine)
+                    if record_id in selected:
+                        old = float(selected[record_id].get("retrieval_score") or 0)
+                        selected[record_id]["retrieval_score"] = min(0.99, max(old, score) + 0.05)
+                        selected[record_id]["semantic_score"] = round(cosine, 4)
+                        continue
+                    row = db.execute("SELECT * FROM memory_records WHERE record_id=? AND scope=?",
+                                     (record_id, scope)).fetchone()
+                    if row:
+                        item = self._row(row)
+                        item["retrieval_score"] = score
+                        item["semantic_score"] = round(cosine, 4)
+                        selected[record_id] = item
+                if hits:
+                    stages.append("semantic_vector")
 
             ranked = sorted(selected.values(), key=lambda x: (
                 -float(x.get("retrieval_score") or 0), -float(x.get("importance") or 0), x["record_id"]
@@ -541,7 +584,7 @@ class MemoryIndex:
                         continue
                     row = db.execute("SELECT * FROM memory_records WHERE record_id=? AND scope=?",
                                      (link["right_id"], scope)).fetchone()
-                    if row:
+                    if row and allow(row["content_ref"]):
                         item = self._row(row); item["retrieval_score"] = 0.28 + 0.25 * float(link["weight"])
                         selected[item["record_id"]] = item
                 if links:
@@ -587,6 +630,73 @@ class MemoryIndex:
             fallback_required=fallback, fallback_reason=reason,
             conflicts=tuple(conflicts), index_revision=str(meta.get("revision") or ""),
         )
+
+    # -- meaning vectors (local_embed.py): built in the background, used when the model is warm --
+
+    def _query_vector(self, query: str, wait: bool) -> list | None:
+        """The vector of the question, or None (not installed, model still starting, or nothing to compare yet).
+
+        A chat turn never waits for the model to load; `wait` is for a tool the AI called on purpose."""
+        if not local_embed.enabled():
+            return None
+        text = str(query or "").strip()
+        if not text:
+            return None
+        if wait and not local_embed.ready():
+            local_embed.start_and_wait(25.0)
+        return local_embed.query_vector(text)
+
+    def _kick_embedding(self, scope: str) -> None:
+        """Start embedding the records that have no vector yet, in a background thread (one per scope)."""
+        if not local_embed.enabled() or time.time() < _EMBED_RETRY_AT[0]:
+            return
+        model = local_embed.model_name()
+        key = (str(self.path), scope)
+        with _EMBED_LOCK:
+            if key in _EMBEDDING:
+                return
+            _EMBEDDING.add(key)
+        with self._lock:
+            pending = memory_vectors.count_pending(self._conn(), scope, model)
+        if not pending:
+            with _EMBED_LOCK:
+                _EMBEDDING.discard(key)
+            return
+        threading.Thread(target=self._embed_pending, args=(scope, model), daemon=True,
+                         name="memory-embedding").start()
+
+    def _embed_pending(self, scope: str, model: str) -> None:
+        try:
+            while local_embed.enabled():
+                with self._lock:
+                    batch = memory_vectors.pending(self._conn(), scope, model, 32)
+                if not batch:
+                    with self._lock:
+                        memory_vectors.prune(self._conn())
+                    return
+                vectors = local_embed.embed_passages([text for _rid, text in batch])
+                if not vectors or len(vectors) != len(batch):
+                    _EMBED_RETRY_AT[0] = time.time() + 300.0      # the model is not answering: ask again in 5 minutes
+                    return
+                with self._lock:
+                    memory_vectors.store(self._conn(), model, [(rid, vec) for (rid, _t), vec in zip(batch, vectors)])
+        except Exception as exc:  # noqa: BLE001 - a failed background run must never reach a chat turn
+            print(f"[memory embedding] {type(exc).__name__}: {exc}", file=__import__("sys").stderr)
+            _EMBED_RETRY_AT[0] = time.time() + 300.0
+        finally:
+            with _EMBED_LOCK:
+                _EMBEDDING.discard((str(self.path), scope))
+
+    def vector_status(self, brain: str | Path) -> dict:
+        """How far the meaning index is for this brain: {enabled, model, ready, pending}."""
+        scope = brain_scope(Path(brain).resolve())
+        model = local_embed.model_name()
+        if not local_embed.enabled():
+            return {"enabled": False, "model": model, "ready": 0, "pending": 0}
+        db = self._conn()
+        with self._lock:
+            return {"enabled": True, "model": model, "ready": memory_vectors.count_ready(db, scope, model),
+                    "pending": memory_vectors.count_pending(db, scope, model)}
 
     def integrity_check(self, brain: str | Path) -> dict:
         scope = brain_scope(Path(brain).resolve())
