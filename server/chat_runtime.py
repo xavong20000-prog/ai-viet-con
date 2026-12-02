@@ -44,6 +44,8 @@ def _xep_hang(backlog: deque, event: dict) -> None:
 class _Client:
     writer: Writer
     on_drop: Optional[Callable[[], None]] = None
+    # Staff accounts: a page signed in as a staff member gets only the events of its own chats. None = every event.
+    can_see: Optional[Callable[[str], bool]] = None
     pending: Optional[asyncio.Future] = None
     since: float = 0.0
     backlog: deque = field(default_factory=deque)
@@ -72,9 +74,35 @@ class ChatRuntime:
         self._clients: Dict[str, _Client] = {}
         self._jobs: Dict[str, ChatJob] = {}
 
-    def add_client(self, client_id: str, writer: Writer, on_drop: Optional[Callable[[], None]] = None) -> None:
-        """`on_drop()` closes the page's socket when the runtime gives up on it (stuck sends)."""
-        self._clients[client_id] = _Client(writer, on_drop)
+    def add_client(self, client_id: str, writer: Writer, on_drop: Optional[Callable[[], None]] = None,
+                   can_see: Optional[Callable[[str], bool]] = None) -> None:
+        """`on_drop()` closes the page's socket when the runtime gives up on it (stuck sends).
+
+        `can_see(session_id)`: when given, an event that names a chat reaches this page only if it returns True (a staff
+        member's page sees only their own chats). Events that name no chat still reach every page."""
+        self._clients[client_id] = _Client(writer, on_drop, can_see)
+
+    @staticmethod
+    def _visible(c: "_Client", session_id: str) -> bool:
+        if c.can_see is None or not session_id:
+            return True
+        try:
+            return bool(c.can_see(session_id))
+        except Exception:  # noqa: BLE001 - when in doubt, a staff page does not see it
+            return False
+
+    def snapshot_for(self, can_see: Optional[Callable[[str], bool]] = None) -> list[dict]:
+        """snapshot(), limited to the chats `can_see` allows (all of them when it is None)."""
+        if can_see is None:
+            return self.snapshot()
+        out = []
+        for item in self.snapshot():
+            try:
+                if can_see(item["session_id"]):
+                    out.append(item)
+            except Exception:  # noqa: BLE001
+                pass
+        return out
 
     def remove_client(self, client_id: str) -> None:
         c = self._clients.pop(client_id, None)
@@ -197,6 +225,8 @@ class ChatRuntime:
         now = asyncio.get_running_loop().time()
         sends = []
         for cid, c in list(self._clients.items()):
+            if not self._visible(c, session_id):
+                continue
             if c.pending is not None or c.backlog:
                 # This page is still busy with an earlier event (`pending` clears only once the next one is taken
                 # from the backlog, so order holds): queue behind it, or give up on it.

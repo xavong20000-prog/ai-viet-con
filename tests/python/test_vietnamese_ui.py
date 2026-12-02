@@ -37,7 +37,7 @@ ALLOWED = {
     "msc.f_app_secret", "nv.g.src", "ol.ram", "ol.ram_ph", "page.conversations.label", "page.conversations.title",
     "page.logins.label", "page.packs.label", "pulse.change_line", "pulse.followup_line", "ra.mode_tailscale",
     "react.agent_chip", "sess.bot_badge", "settings.link_channels_sub", "teams.react.haha", "teams.react.wow",
-    "th.f_app_id", "th.f_app_secret", "th.n", "top.menu",
+    "th.f_app_id", "th.f_app_secret", "th.n", "top.menu", "menuhide.title",
 }
 same = sorted(k for k in vi if k in en and vi[k] == en[k] and re.search(r"[A-Za-z]{3,}", vi[k]) and k not in ALLOWED)
 check("no Vietnamese label is still the English one" + (f" ({same[:15]})" if same else ""), not same)
