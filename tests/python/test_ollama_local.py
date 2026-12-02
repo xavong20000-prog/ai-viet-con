@@ -414,7 +414,8 @@ check("model suy nghĩ dài trên máy CPU được nói thẳng là chậm",
 # ---- 10. Chữ trên giao diện: "Local", không còn "máy nhà" ------------------------
 _vi = json.loads((ROOT / "dashboard" / "i18n" / "vi.json").read_text(encoding="utf-8"))
 _en = json.loads((ROOT / "dashboard" / "i18n" / "en.json").read_text(encoding="utf-8"))
-check("tab gọi là Local Model", _vi.get("models.tab_local") == "Local Model", _vi.get("models.tab_local"))
+# AI Viet Con: the Vietnamese interface names the tab in Vietnamese ("Mô hình trên máy"); English stays "Local Model".
+check("tab gọi là Mô hình trên máy", _vi.get("models.tab_local") == "Mô hình trên máy", _vi.get("models.tab_local"))
 check("không còn 'máy nhà' trong chuỗi giao diện tab Local",
       not any("máy nhà" in v for k, v in _vi.items() if k.startswith("ol.")))
 check("có nút đặt làm model chính ngay trong tab Local", "ol.use_main" in _vi and "ol.use_main" in _en)

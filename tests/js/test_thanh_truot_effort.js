@@ -20,7 +20,9 @@ check("an Antigravity name ending in -high is a locked model", S.isLocked("antig
 check("an Antigravity name without a level suffix is not locked", S.isLocked("antigravity-cli", "claude-sonnet-4-6") === false);
 check("other providers are never locked", S.isLocked("openai-oauth", "gpt-6.1-sol-high") === false);
 const labels = { off: "Off", low: "Light", medium: "Medium", high: "High", xhigh: "Extra", ultra: "Ultra" };
-Object.keys(labels).forEach(k => check("label " + k + " = " + labels[k] + " in both vi and en", vi["eff." + k] === labels[k] && en["eff." + k] === labels[k]));
+// AI Viet Con: the Vietnamese interface names the levels in Vietnamese; English keeps the original names.
+const viLabels = { off: "Tắt", low: "Nhẹ", medium: "Vừa", high: "Cao", xhigh: "Rất cao", ultra: "Tối đa" };
+Object.keys(labels).forEach(k => check("label " + k + " = " + viLabels[k] + " (vi) / " + labels[k] + " (en)", vi["eff." + k] === viLabels[k] && en["eff." + k] === labels[k]));
 check("model-picker.js keeps all 6 quoted values", ["off", "low", "medium", "high", "xhigh", "ultra"].every(v => picker.indexOf('"' + v + '"') !== -1));
 check("the model chip no longer says 'Effort:'", picker.indexOf('"Effort: "') === -1 && picker.indexOf("mb-eff-row") === -1);
 check("outside click: the model picker closes even for clicks in the button row (+, mic, send)", picker.indexOf('e.target.closest("#modelBar")') === -1);

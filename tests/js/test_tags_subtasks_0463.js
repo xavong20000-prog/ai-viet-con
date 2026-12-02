@@ -43,7 +43,7 @@ const vi = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "dashboar
 const en = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "dashboard", "i18n", "en.json"), "utf8"));
 const keys = (src.match(/tw\("(nv\.(?:t|sub|ln)\.[a-z_]+)"/g) || []).map((m) => m.slice(4, -1));
 check("the new keys exist in vi.json and en.json", keys.length > 10 && keys.every((k) => vi[k] && en[k]));
-check("the side column says Tags", vi["nv.projects"] === "Tags" && en["nv.projects"] === "Tags");
+check("the side column says Tags", vi["nv.projects"] === "Nhãn" && en["nv.projects"] === "Tags");
 
 console.log(fails ? "\n" + fails + " failed" : "\nall ok");
 process.exit(fails ? 1 : 0);

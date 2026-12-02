@@ -134,7 +134,7 @@ check("bấm một hội thoại ở cột trái thì dải chip cập nhật th
 
 // ---- 4b. Ba chế độ, và Plan phải thật sự lập kế hoạch ----
 check("ba chế độ đọc là Plan / Tự động / Toàn quyền",
-  VI["coding.mode_suggest"] === "Plan" && VI["coding.mode_auto"] === "Tự động"
+  VI["coding.mode_suggest"] === "Lên kế hoạch" && VI["coding.mode_auto"] === "Tự động"
   && EN["coding.mode_suggest"] === "Plan");
 check("mỗi chế độ có một dòng nói rõ nó cho làm gì",
   ["suggest", "auto", "full"].every((m) => !!VI["coding.mode_" + m + "_note"] && !!EN["coding.mode_" + m + "_note"]));

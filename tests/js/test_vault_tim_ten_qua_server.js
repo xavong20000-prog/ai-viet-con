@@ -120,7 +120,7 @@ const okFetch = async () => ({ ok: true, status: 200, json: async () => dapAn })
   const d = chay(async () => ({ ok: true, status: 200, json: async () => ({ items: [] }) }));
   await d.fn("khongcogi");
   check("không thấy gì: KHÔNG bò thêm lần nữa", !d.calls.includes("CRAWL"), d.calls);
-  check("và nói rõ là không thấy", /Không thấy note nào/.test(d.hop().innerHTML), d.hop().innerHTML);
+  check("và nói rõ là không thấy", /Không thấy ghi chú nào/.test(d.hop().innerHTML), d.hop().innerHTML);
 
   // ---- Ô "Nội dung" không bị đụng tới ----
   check("tìm theo NỘI DUNG vẫn gọi /files/search như cũ",

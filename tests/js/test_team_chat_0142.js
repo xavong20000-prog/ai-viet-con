@@ -144,7 +144,7 @@ check("bốn trạng thái có chip đếm: Đang làm, Đang chờ, Cần bạn
 check("có nút Giao việc", jh.includes("aj-assign-open") && jh.includes(vi["ajobs.assign"]));
 check("Cần bạn đứng đầu, lý do hiện và đã escape", jh.indexOf('aj-sec-h">' + vi["ajobs.b.needs_you"]) < jh.indexOf('aj-sec-h">' + vi["ajobs.b.running"])
   && jh.includes("Trợ lý gặp lỗi &lt;b&gt;"), jh);
-check("nguồn nhóm có tên nhóm, vai trợ lý trong việc", jh.includes("Team Ra mắt &lt;x&gt;") && jh.includes(vi["ajobs.role.helper"])
+check("nguồn nhóm có tên nhóm, vai trợ lý trong việc", jh.includes("Nhóm Ra mắt &lt;x&gt;") && jh.includes(vi["ajobs.role.helper"])
   && jh.includes(vi["ajobs.role.coordinator"]));
 check("tiến độ là số bước thật, vị trí trong hàng nhóm, hàng chờ trung thực khi AI tự vận hành tắt",
   jh.includes("1/3") && jh.includes(vi["ajobs.queue_pos"].replace("{n}", "2")) && jh.includes(vi["ajobs.board_off"]));
@@ -170,7 +170,7 @@ check("Work tab text 13px, buttons 44px on touch screens", /\.aj \{[^}]*font-siz
 // ───────────── Auto (trước là Cộng hưởng) ─────────────
 const RAX = require(path.join(ROOT, "dashboard", "resonance-agent.js"));
 check("tên hiển thị là Auto ở cả hai thứ tiếng, mô tả đúng câu chủ chốt",
-  vi["resonance.a1_title"] === "Auto" && en["resonance.a1_title"] === "Auto" && vi["resonance.t0_state_on"] === "Auto: Bật"
+  vi["resonance.a1_title"] === "Tự động" && en["resonance.a1_title"] === "Auto" && vi["resonance.t0_state_on"] === "Auto: Bật"
   // 2026-11-14 (owner): Auto gives full access and messages suggestions and reminders, so the key sentence says so.
   && vi["resonance.auto_desc"] === "Tự làm tiếp mục tiêu, tự nhìn quanh và nhắn gợi ý, nhắc nhở khi thật sự có ích.");
 check("không còn chữ 'Cộng hưởng' ở nhãn hiển thị resonance.* / teams.*",
