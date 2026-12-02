@@ -5044,3 +5044,9 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible { border-color: var
 .mh-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:6px 12px; }
 .mh-item{ display:flex; align-items:center; gap:6px; cursor:pointer; font-size:14px; }
 .mh-item.mh-locked{ opacity:.55; cursor:default; }
+
+/* Staff permissions block on the Account page (staff-ui.js) */
+.staff-areas{ display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:6px 14px; margin:8px 0; }
+.staff-area{ display:flex; align-items:flex-start; gap:6px; cursor:pointer; font-size:14px; }
+.staff-allchats{ margin:10px 0 4px; }
+.staff-dim{ color:var(--text3); font-style:normal; font-size:12px; }

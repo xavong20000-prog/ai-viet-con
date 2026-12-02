@@ -7825,5 +7825,12 @@
   "menuhide.pages": "Trang trên menu bên trái",
   "menuhide.channels": "Kênh chat (Telegram, Zalo, Discord, Slack...)",
   "menuhide.show_all": "Hiện lại tất cả",
-  "menuhide.saved": "Đã lưu menu."
+  "menuhide.saved": "Đã lưu menu.",
+  "staff.access_head": "Quyền của nhân viên",
+  "staff.access_warn": "Tích = được dùng. Mở Terminal hoặc Cài đặt thì nhân viên đọc được dữ liệu và khoá API của người khác.",
+  "staff.access_needs_all": "(cần bật xem chat của nhau)",
+  "staff.access_all_chats": "Cho nhân viên xem chat của nhau",
+  "staff.access_all_chats_hint": "Mặc định tắt: mỗi người chỉ thấy chat của mình.",
+  "staff.access_save": "Lưu quyền",
+  "staff.access_saved": "Đã lưu quyền cho nhân viên."
 }
